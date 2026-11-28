@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { SITE_URL } from "@/lib/env";
 import { getAnalysis } from "@/lib/store";
 import { getStripe } from "@/lib/stripe";
-import { ADDON_PACK, OFFERS, PRICING_VERSION, addonPackPriceId, isOfferId, priceIdFor, stripeModeOf, type OfferId } from "@/lib/plans";
+import { ADDON_PACK, OFFERS, PRICING_VERSION, addonPackAvailable, addonPackPriceId, isOfferId, priceIdFor, stripeModeOf, type OfferId } from "@/lib/plans";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { listGrantsByEmail } from "@/lib/access/accessStore";
 import { isConciergerieGrantUsable, isLifetimeGrantActive } from "@/lib/access/entitlements";
@@ -43,7 +43,9 @@ export async function POST(req: NextRequest) {
   }
   if (!isOfferId(requested)) return json({ error: "Offre inconnue." }, 400);
   const offer: OfferId = requested;
-  const wantsAddon = offer === "conciergerie" && parsed.data.addon === true;
+  // The pack is no longer sold (2026-11-28): a stale client asking for it gets
+  // the plain subscription.
+  const wantsAddon = offer === "conciergerie" && parsed.data.addon === true && addonPackAvailable();
 
   const analysis = await getAnalysis(analysisId);
   if (!analysis) return json({ error: "Analyse introuvable." }, 404);

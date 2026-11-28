@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { SITE_URL } from "@/lib/env";
 import { getAnalysis } from "@/lib/store";
 import { getStripe } from "@/lib/stripe";
-import { ADDON_PACK, PRICING_VERSION, addonPackPriceId, stripeModeOf } from "@/lib/plans";
+import { ADDON_PACK, PRICING_VERSION, addonPackAvailable, addonPackPriceId, stripeModeOf } from "@/lib/plans";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { getGrantById } from "@/lib/access/accessStore";
 import { handleStripeEvent } from "@/lib/stripe/webhookHandlers";
@@ -23,6 +23,8 @@ export async function POST(req: NextRequest) {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: "Requête invalide." }, 400);
   const { analysisId } = parsed.data;
+  // Withdrawn from sale (2026-11-28): no new pack can be bought.
+  if (!addonPackAvailable()) return json({ error: "Le pack d'analyses n'est plus proposé.", code: "addon_unavailable" }, 410);
 
   const analysis = await getAnalysis(analysisId);
   if (!analysis) return json({ error: "Analyse introuvable." }, 404);

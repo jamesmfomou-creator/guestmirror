@@ -124,8 +124,17 @@ export function isAddonPackPrice(priceId: string | null | undefined): boolean {
   return Boolean(priceId) && (ADDON_PACK_PRICES.live === priceId || ADDON_PACK_PRICES.test === priceId);
 }
 
+/**
+ * The pack was withdrawn from sale at the owner's request on 2026-11-28: it is
+ * no longer offered anywhere (checkout order bump, report page) and both
+ * checkout routes refuse it. Packs already bought keep working (credits,
+ * refunds and disputes still go through isAddonPackPrice in the webhook).
+ */
+export const ADDON_PACK_ON_SALE = false;
+
 /** Whether the add-on can be sold with the Stripe key configured on this server. */
 export function addonPackAvailable(secretKey: string | undefined | null = process.env.STRIPE_SECRET_KEY): boolean {
+  if (!ADDON_PACK_ON_SALE) return false;
   // Without a Stripe key (local demo) the purchase is simulated.
   if (!secretKey) return true;
   return addonPackPriceId(stripeModeOf(secretKey)) !== null;
