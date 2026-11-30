@@ -31,7 +31,14 @@ export function airbnbAutoFetchEnabled(): boolean {
   return process.env.AIRBNB_AUTO_FETCH_DISABLED !== "1";
 }
 
+// 1x1 PNG: stands in for the listing photos in DEMO_MODE, where the analysis
+// is the fixed demo report and nothing is read from Airbnb (as in api/analyze).
+const DEMO_PIXEL = { base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==", mediaType: "image/png" };
+
 async function fetchAirbnb(url: string): Promise<{ ok: true; content: ListingContent } | { ok: false; errorCode: string }> {
+  if (DEMO_MODE) {
+    return { ok: true, content: { platform: "airbnb", source: "link", listingUrl: url, title: null, description: null, images: [DEMO_PIXEL], facts: EMPTY_FACTS, galleryImageCount: null } };
+  }
   const extraction = await extractAirbnbListing(url);
   if (!extraction.ok) return { ok: false, errorCode: extraction.errorCode };
   const downloaded = await Promise.all(extraction.data.imageUrls.map((u) => downloadImageAsBase64(u)));

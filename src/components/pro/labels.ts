@@ -1,5 +1,19 @@
 import type { BatchItemStatus } from "@/lib/b2b/types";
 
+/** Dates are shown in Paris time on the server and in the browser alike (no hydration mismatch). */
+export const PARIS = "Europe/Paris";
+
+/**
+ * "30 nov. à 12:57", identical on the server and in every browser: date and
+ * time formatted separately (engines join them differently: "à" vs ",").
+ */
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  const date = d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: PARIS });
+  const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: PARIS });
+  return `${date} à ${time}`;
+}
+
 // French wording of the B2B dashboard states. Plain, honest messages: what
 // happened and what the owner can do, never a technical code.
 

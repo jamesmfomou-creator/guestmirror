@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { BatchRun } from "@/lib/b2b/types";
-import { ITEM_STATUS, reasonLabel } from "./labels";
+import { ITEM_STATUS, formatDateTime, reasonLabel } from "./labels";
 
 const DOT: Record<string, string> = {
   queued: "bg-muted-2/50",
@@ -32,7 +32,7 @@ export function BatchPanel({
   const done = batch.items.filter((i) => !["queued", "running"].includes(i.status)).length;
   const pending = batch.items.some((i) => i.status === "queued" || i.status === "running");
   const pct = Math.round((done / Math.max(1, batch.items.length)) * 100);
-  const date = new Date(batch.createdAt).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const date = formatDateTime(batch.createdAt);
 
   return (
     <section className="card mt-5 p-5 sm:p-6" aria-labelledby={`batch-${batch.id}`} data-batch={batch.id}>

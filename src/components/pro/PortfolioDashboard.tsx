@@ -9,7 +9,7 @@ import { proFetch, ProApiError } from "./api";
 import { AddPropertyPanel } from "./AddPropertyPanel";
 import { PropertyRow } from "./PropertyRow";
 import { BatchPanel } from "./BatchPanel";
-import { reasonLabel } from "./labels";
+import { PARIS, reasonLabel } from "./labels";
 
 // Professional dashboard (B2B v1). The grouped analysis runs from this tab:
 // up to `limits.maxConcurrency` workers each ask the server to process ONE
@@ -26,7 +26,7 @@ function planSummary(plan: PortfolioView["plan"]): { title: string; detail: stri
       detail: `Jusqu'à ${plan.dailyCap} analyses groupées par jour · ${plan.startable} encore possibles aujourd'hui.`,
     };
   }
-  const end = plan.periodEnd ? new Date(plan.periodEnd).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : null;
+  const end = plan.periodEnd ? new Date(plan.periodEnd).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: PARIS }) : null;
   return {
     title: `${plan.startable} analyse${plan.startable > 1 ? "s" : ""} disponible${plan.startable > 1 ? "s" : ""}`,
     detail: `${plan.monthly}/${plan.quota} ce mois-ci${plan.extra ? ` + ${plan.extra} supplémentaire${plan.extra > 1 ? "s" : ""}` : ""}${end ? ` · renouvellement le ${end}` : ""}. 1 logement analysé = 1 analyse.`,
@@ -39,6 +39,9 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [runningBatch, setRunningBatch] = useState<string | null>(null);
+  // The batch started or resumed in this visit stays on screen once finished
+  // (its results and report links), until the next one.
+  const [focusBatchId, setFocusBatchId] = useState<string | null>(null);
   const stopRef = useRef(false);
 
   const names = useMemo(() => Object.fromEntries(data.properties.map((p) => [p.id, p.name])), [data.properties]);
@@ -66,6 +69,7 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
   const runBatch = useCallback(
     async (batch: BatchRun) => {
       setRunningBatch(batch.id);
+      setFocusBatchId(batch.id);
       stopRef.current = false;
       const workers = Math.max(1, Math.min(data.limits.maxConcurrency, batch.items.filter((i) => i.status === "queued").length));
       let finished = false;
@@ -102,6 +106,7 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
 
   // A batch left unfinished (tab closed): offer to resume, never auto-start.
   const pendingBatch = data.batches.find((b) => b.items.some((i) => i.status === "queued" || i.status === "running"));
+  const shownBatch = pendingBatch ?? data.batches.find((b) => b.id === focusBatchId);
 
   async function startSelection() {
     const ids = [...selected];
@@ -176,14 +181,14 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
         </p>
       )}
 
-      {pendingBatch && (
+      {shownBatch && (
         <BatchPanel
-          batch={pendingBatch}
+          batch={shownBatch}
           names={names}
           platformLabels={platformLabels}
-          running={runningBatch === pendingBatch.id}
-          onResume={() => void runBatch(pendingBatch)}
-          onCancel={() => void cancel(pendingBatch.id)}
+          running={runningBatch === shownBatch.id}
+          onResume={() => void runBatch(shownBatch)}
+          onCancel={() => void cancel(shownBatch.id)}
         />
       )}
 
@@ -238,11 +243,11 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
         )}
       </section>
 
-      {data.batches.filter((b) => b.id !== pendingBatch?.id).length > 0 && (
+      {data.batches.filter((b) => b.id !== shownBatch?.id).length > 0 && (
         <details className="mt-5 text-[14px]">
           <summary className="cursor-pointer font-semibold text-foreground">Analyses groupées précédentes</summary>
           {data.batches
-            .filter((b) => b.id !== pendingBatch?.id)
+            .filter((b) => b.id !== shownBatch?.id)
             .map((b) => (
               <BatchPanel key={b.id} batch={b} names={names} platformLabels={platformLabels} running={false} onResume={() => {}} onCancel={() => {}} />
             ))}

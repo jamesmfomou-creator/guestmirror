@@ -6,7 +6,7 @@ import { Trash2, X } from "lucide-react";
 import type { PropertyView } from "@/lib/b2b/portfolio";
 import { proFetch, ProApiError } from "./api";
 import { uploadPhotos } from "./AddPropertyPanel";
-import { READINESS } from "./labels";
+import { PARIS, READINESS } from "./labels";
 
 const TONE = {
   ok: "bg-score-high/12 text-score-high",
@@ -34,7 +34,7 @@ export function PropertyRow({
 }) {
   const [editing, setEditing] = useState(false);
   const r = READINESS[p.readiness];
-  const date = p.last ? new Date(p.last.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : null;
+  const date = p.last ? new Date(p.last.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: PARIS }) : null;
 
   async function remove() {
     if (!window.confirm(`Retirer « ${p.name} » de tes logements ? Ses rapports restent dans ton espace.`)) return;
