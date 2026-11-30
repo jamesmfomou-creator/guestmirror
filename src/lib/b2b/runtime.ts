@@ -1,0 +1,178 @@
+import { randomUUID } from "crypto";
+import { DEMO_MODE, SUPABASE_CONFIGURED } from "@/lib/env";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { analyzeListing } from "@/lib/ai";
+import { createAnalysis, findAnalysisByAttemptId } from "@/lib/store";
+import { storeImage } from "@/lib/images";
+import { DEMO_IMAGES, DEMO_RESULT } from "@/lib/demo-data";
+import { extractAirbnbListing, downloadImageAsBase64 } from "@/lib/airbnbExtract";
+import { optimizeImages } from "@/lib/imageOptimize";
+import { buildUrlCoverage, screenshotCoverage } from "@/lib/photoCoverage";
+import { descriptionExcerpt } from "@/lib/listingMakeover";
+import { consumeAnalysisCredit } from "@/lib/access/accessStore";
+import { getAccessForEmail } from "@/lib/access/reportAccess";
+import type { ListingContent } from "@/lib/listingContent";
+import { EMPTY_FACTS } from "@/lib/listingContent";
+import type { EngineDeps } from "./engine";
+import { proPlanFor } from "./quota";
+import * as store from "./store";
+
+// The real dependencies of the B2B engine (server only). Each piece reuses
+// the B2C building blocks unchanged; api/analyze itself is not modified.
+
+const BUCKET = "listing-screenshots";
+
+/**
+ * Switch for reading Airbnb pages automatically from their link (B2B
+ * engine). AIRBNB_AUTO_FETCH_DISABLED=1 turns it off: Airbnb properties then
+ * need a manual import. The B2C journey (api/analyze) is not wired to it yet.
+ */
+export function airbnbAutoFetchEnabled(): boolean {
+  return process.env.AIRBNB_AUTO_FETCH_DISABLED !== "1";
+}
+
+async function fetchAirbnb(url: string): Promise<{ ok: true; content: ListingContent } | { ok: false; errorCode: string }> {
+  const extraction = await extractAirbnbListing(url);
+  if (!extraction.ok) return { ok: false, errorCode: extraction.errorCode };
+  const downloaded = await Promise.all(extraction.data.imageUrls.map((u) => downloadImageAsBase64(u)));
+  const images = downloaded.filter((x): x is { base64: string; mediaType: string } => x !== null);
+  if (images.length === 0) return { ok: false, errorCode: "image_download_failed" };
+  return {
+    ok: true,
+    content: {
+      platform: "airbnb",
+      source: "link",
+      listingUrl: url,
+      title: extraction.data.title,
+      description: extraction.data.description,
+      images,
+      facts: {
+        ...EMPTY_FACTS,
+        city: extraction.data.city,
+        guestCapacity: extraction.data.guestCapacity,
+        bedroomCount: extraction.data.bedroomCount,
+        bedCount: extraction.data.bedCount,
+        bathroomCount: extraction.data.bathroomCount,
+      },
+      galleryImageCount: extraction.data.galleryImageCount,
+    },
+  };
+}
+
+/** Photos of a manual import, from the private bucket. */
+export async function loadImages(paths: string[]): Promise<ListingContent["images"]> {
+  const out: ListingContent["images"] = [];
+  for (const p of paths) {
+    if (p.startsWith("data:")) {
+      const m = /^data:([^;]+);base64,(.+)$/.exec(p);
+      if (m) out.push({ mediaType: m[1], base64: m[2] });
+      continue;
+    }
+    if (!SUPABASE_CONFIGURED) continue;
+    const { data, error } = await getSupabaseAdmin()!.storage.from(BUCKET).download(p);
+    if (error || !data) continue;
+    out.push({ mediaType: data.type || "image/jpeg", base64: Buffer.from(await data.arrayBuffer()).toString("base64") });
+  }
+  return out;
+}
+
+/** Writes a server analytics event (source "server"), never user content. */
+export async function trackB2B(event: string, ownerEmail: string | null, props: Record<string, unknown>): Promise<void> {
+  if (!SUPABASE_CONFIGURED) return;
+  try {
+    await getSupabaseAdmin()!.from("analytics_events").insert({
+      id: randomUUID(),
+      event_name: event,
+      source: "server",
+      email: ownerEmail,
+      analysis_id: typeof props.analysis_id === "string" ? props.analysis_id : null,
+      metadata: props,
+    });
+  } catch (err) {
+    console.error(`[b2b] ${event} track failed:`, err instanceof Error ? err.message : err);
+  }
+}
+
+/** One analysis from a ListingContent, idempotent per attempt id. */
+export async function runAnalysis(content: ListingContent, attemptId: string, ownerEmail: string): Promise<{ analysisId: string; score: number }> {
+  const existing = await findAnalysisByAttemptId(attemptId);
+  if (existing) return { analysisId: existing.id, score: existing.overall_score };
+
+  const input = {
+    listing_url: content.listingUrl,
+    city: content.facts.city,
+    property_type: content.facts.propertyType,
+    guest_capacity: content.facts.guestCapacity,
+    nightly_price: content.facts.nightlyPrice,
+  };
+
+  if (DEMO_MODE) {
+    const record = await createAnalysis({ input, email: ownerEmail, images: DEMO_IMAGES, result: DEMO_RESULT, attemptId, userType: "concierge" });
+    await trackB2B("b2b_analysis_completed", ownerEmail, { analysis_id: record.id, attempt_id: attemptId, demo: true, platform: content.platform, source: content.source });
+    return { analysisId: record.id, score: record.overall_score };
+  }
+
+  const startedAt = Date.now();
+  const images = await optimizeImages(content.images);
+  const coverage =
+    content.source === "link"
+      ? buildUrlCoverage(content.galleryImageCount, content.images.map(() => true))
+      : screenshotCoverage(images.length);
+  const ai = await analyzeListing({
+    images,
+    input,
+    extractedListingText: {
+      title: content.title,
+      description: content.description,
+      bedroomCount: content.facts.bedroomCount,
+      bedCount: content.facts.bedCount,
+      bathroomCount: content.facts.bathroomCount,
+    },
+    attemptId,
+    photoCoverage: coverage,
+  });
+  const tempId = randomUUID();
+  const stored = await Promise.all(images.map((img, i) => storeImage(tempId, i, img.base64, img.mediaType)));
+  let result = { ...ai.result, photo_coverage: coverage };
+  const title = content.title?.replace(/\s+/g, " ").trim();
+  if (title) result = { ...result, listing_title: title };
+  const excerpt = descriptionExcerpt(content.description ?? undefined);
+  if (excerpt) result = { ...result, listing_description_excerpt: excerpt };
+  const record = await createAnalysis({ input, email: ownerEmail, images: stored, result, attemptId, userType: "concierge" });
+  await trackB2B("b2b_analysis_completed", ownerEmail, {
+    analysis_id: record.id,
+    attempt_id: attemptId,
+    platform: content.platform,
+    source: content.source,
+    model: ai.model,
+    ai_input_tokens: ai.aiInputTokens,
+    ai_output_tokens: ai.aiOutputTokens,
+    ai_retry_count: ai.retryCount,
+    ai_attempt_outcomes: ai.attemptOutcomes.join(","),
+    image_count: images.length,
+    total_duration_ms: Date.now() - startedAt,
+  });
+  return { analysisId: record.id, score: record.overall_score };
+}
+
+/** Engine dependencies for one verified owner, inside a request (cookies). */
+export function engineDepsFor(ownerEmail: string): EngineDeps {
+  return {
+    claimNextItem: store.claimNextItem,
+    getProperty: (id) => store.getProperty(id, ownerEmail),
+    finishItem: store.finishItem,
+    refreshBatchStatus: store.refreshBatchStatus,
+    plan: async () => proPlanFor(await getAccessForEmail(ownerEmail)),
+    activity: () => store.activityCounts(ownerEmail),
+    airbnbAutoFetchEnabled,
+    fetchAirbnb,
+    loadImages,
+    runAnalysis: (content, attemptId) => runAnalysis(content, attemptId, ownerEmail),
+    tagAnalysis: store.tagAnalysis,
+    consumeCredit: async (grantId, analysisId) => {
+      const r = await consumeAnalysisCredit(grantId, analysisId);
+      return { outcome: r.outcome, source: r.source };
+    },
+    track: (event, props) => trackB2B(event, ownerEmail, props),
+  };
+}
