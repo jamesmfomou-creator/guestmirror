@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { currentIdentity } from "@/lib/access/session";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { proPlanFor } from "@/lib/b2b/quota";
+import { b2bAllowed } from "@/lib/b2b/access";
 import { getPortfolio } from "@/lib/b2b/portfolio";
 import { SUPABASE_CONFIGURED } from "@/lib/env";
 import { PortfolioDashboard } from "@/components/pro/PortfolioDashboard";
@@ -23,7 +24,8 @@ export default async function LogementsPage() {
   if (!identity || identity.scopeCheckoutSessionId !== null) redirect("/espace");
 
   const access = await getAccessForEmail(identity.email);
-  const plan = proPlanFor(access);
+  const offerPlan = proPlanFor(access);
+  const plan = offerPlan && (await b2bAllowed(identity.email)) ? offerPlan : null;
 
   return (
     <div className="px-4 pb-32 pt-10 sm:px-5 sm:pt-16">
@@ -40,6 +42,8 @@ export default async function LogementsPage() {
           <p className="mx-auto mt-6 max-w-md text-center text-[15px] text-muted">L&apos;espace logements n&apos;est pas disponible sur cet environnement.</p>
         ) : plan ? (
           <Dashboard email={identity.email} plan={plan} />
+        ) : offerPlan ? (
+          <PrivateBeta />
         ) : (
           <NotIncluded />
         )}
@@ -57,6 +61,24 @@ async function Dashboard({ email, plan }: { email: string; plan: NonNullable<Ret
     return <p className="mx-auto mt-6 max-w-md text-center text-[15px] text-muted">Tes logements n&apos;ont pas pu être chargés. Actualise la page dans un instant.</p>;
   }
   return <PortfolioDashboard initial={portfolio} />;
+}
+
+/** Conciergerie account outside the private beta (B2B_MODE, lib/b2b/access.ts). */
+function PrivateBeta() {
+  return (
+    <section className="card mx-auto mt-8 max-w-xl p-6 text-center sm:p-8">
+      <h2 className="text-lg font-semibold tracking-tight text-foreground">Bientôt dans ton espace</h2>
+      <p className="mt-2 text-[15px] leading-relaxed text-muted">
+        L&apos;espace logements et l&apos;analyse groupée sont en bêta privée auprès de quelques conciergeries. Ton offre Conciergerie y aura accès dès son ouverture ; tes analyses habituelles restent disponibles dans Mon espace.
+      </p>
+      <Link
+        href="/espace"
+        className="mt-5 inline-flex items-center justify-center rounded-full border border-border bg-background px-6 py-3 text-[15px] font-semibold text-foreground transition-colors hover:border-accent hover:text-accent-hover"
+      >
+        Retour à Mon espace
+      </Link>
+    </section>
+  );
 }
 
 function NotIncluded() {

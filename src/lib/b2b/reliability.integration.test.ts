@@ -10,7 +10,8 @@ const enabled =
   process.env.B2B_INTEGRATION_TEST === "1" &&
   !!process.env.TEST_SUPABASE_URL &&
   process.env.NEXT_PUBLIC_SUPABASE_URL === process.env.TEST_SUPABASE_URL &&
-  process.env.DEMO_MODE === "true";
+  process.env.DEMO_MODE === "true" &&
+  process.env.RESEND_API_KEY === "";
 
 const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -302,6 +303,131 @@ describe.skipIf(!enabled)("B2B reliability (TEST database)", () => {
       ["failed", "interrupted"],
       ["completed", null],
     ]);
+  }, 60_000);
+
+  // ---- 0019: B2C unlock vs B2B reservation, kept AI answer, single email, beta flag ----
+
+  async function b2cAnalysis(email: string) {
+    const { createAnalysis } = await import("@/lib/store");
+    const { DEMO_RESULT } = await import("@/lib/demo-data");
+    const r = await createAnalysis({ input: { listing_url: null, city: null, property_type: null, guest_capacity: null, nightly_price: null }, email, images: [], result: DEMO_RESULT });
+    return r.id;
+  }
+  const consume = async (grantId: string, analysisId: string) => (await import("@/lib/access/accessStore")).consumeAnalysisCredit(grantId, analysisId);
+
+  it("B2C unlock cannot take a credit reserved by a running grouped analysis", async () => {
+    const a = await account("b2c-race", 1);
+    const batch = await m.store.createBatch(a.email, await properties(a.email, 1));
+    const claim = await m.store.claimNextItem(batch!.id, 2);
+    if (claim.outcome !== "claimed") throw new Error("claim");
+    expect(await m.store.reserveCredit(claim.item.id, a.grantId)).toBe("reserved");
+    // Meanwhile the owner unlocks a B2C report: refused, the credit is held.
+    const other = await b2cAnalysis(a.email);
+    expect((await consume(a.grantId, other)).outcome).toBe("quota_exhausted");
+    // The grouped analysis finishes and gets its credit.
+    const { d } = deps(a.email, { delayMs: 10 });
+    await m.engine.processClaimedItem(claim.item, d);
+    const [row] = await items(batch!.id);
+    expect(row.status).toBe("completed");
+    expect(await usages(a.grantId)).toBe(1);
+  }, 60_000);
+
+  it("B2C unlock still works on credits that are not reserved", async () => {
+    const a = await account("b2c-free", 2);
+    const batch = await m.store.createBatch(a.email, await properties(a.email, 1));
+    const claim = await m.store.claimNextItem(batch!.id, 2);
+    if (claim.outcome !== "claimed") throw new Error("claim");
+    await m.store.reserveCredit(claim.item.id, a.grantId);
+    const b2c1 = await b2cAnalysis(a.email);
+    expect((await consume(a.grantId, b2c1)).outcome).toBe("consumed"); // 2 credits, 1 reserved
+    expect((await consume(a.grantId, b2c1)).outcome).toBe("already"); // idempotent as before
+    expect((await consume(a.grantId, await b2cAnalysis(a.email))).outcome).toBe("quota_exhausted");
+    await m.store.finishItem(claim.item.id, { status: "canceled" });
+  }, 60_000);
+
+  it("account without grouped analysis: B2C credits behave exactly as before", async () => {
+    const a = await account("b2c-only", 2);
+    const x = await b2cAnalysis(a.email);
+    const y = await b2cAnalysis(a.email);
+    const z = await b2cAnalysis(a.email);
+    expect((await consume(a.grantId, x))).toMatchObject({ outcome: "consumed", source: "monthly", used: 1, quota: 2 });
+    expect((await consume(a.grantId, x)).outcome).toBe("already");
+    expect((await consume(a.grantId, y))).toMatchObject({ outcome: "consumed", used: 2 });
+    expect((await consume(a.grantId, z))).toMatchObject({ outcome: "quota_exhausted", used: 2, quota: 2 });
+  }, 60_000);
+
+  it("crash between the AI answer and the stored report: the kept answer is reused, no second AI call", async () => {
+    const { DEMO_RESULT } = await import("@/lib/demo-data");
+    const a = await account("kept", 2);
+    const batch = await m.store.createBatch(a.email, await properties(a.email, 1));
+    const claim = await m.store.claimNextItem(batch!.id, 2);
+    if (claim.outcome !== "claimed") throw new Error("claim");
+    // The AI answered, then the function died before storing the report.
+    await m.store.saveAiResult(claim.item.id, { ...DEMO_RESULT, overall_score: 73 });
+    let aiCalls = 0;
+    const analyzer = (async () => {
+      aiCalls++;
+      throw new Error("must not be called");
+    }) as unknown as import("./runtime").Analyzer;
+    const base = m.runtime.engineDepsFor(a.email);
+    const d = { ...base, track: async () => {}, runAnalysis: (c: Parameters<typeof base.runAnalysis>[0], id: string) => m.runtime.runAnalysis(c, id, a.email, analyzer) };
+    await m.engine.processClaimedItem(claim.item, d);
+    const [row] = await items(batch!.id);
+    expect(aiCalls).toBe(0);
+    expect(row.status).toBe("completed");
+    const { data: an } = await m.db.from("analyses").select("overall_score").eq("id", row.analysis_id!).single();
+    expect(an?.overall_score).toBe(73);
+    const { data: kept } = await m.db.from("batch_items").select("ai_result").eq("id", row.id).single();
+    expect(kept?.ai_result).toBeNull(); // dropped once the report is stored
+    expect(await usages(a.grantId)).toBe(1);
+  }, 60_000);
+
+  it("finished batch: exactly one email, even with concurrent senders; a failed send is retried by the sweep", async () => {
+    const { notifyBatchFinished, notifyDueBatches } = await import("./notify");
+    const a = await account("mail", 5);
+    const batch = await m.store.createBatch(a.email, await properties(a.email, 2));
+    const sent: { to: string; subject: string; idempotencyKey: string }[] = [];
+    const ok = { send: async (p: { to: string; subject: string; html: string; idempotencyKey: string }) => void sent.push(p) };
+    expect(await notifyBatchFinished(batch!.id, ok)).toBe("not_finished");
+    // Run it without the real email hook so the notification is ours to observe.
+    const { d } = deps(a.email, { delayMs: 10 });
+    await worker(batch!.id, { ...d, onBatchFinished: undefined });
+    const results = await Promise.all([notifyBatchFinished(batch!.id, ok), notifyBatchFinished(batch!.id, ok), notifyBatchFinished(batch!.id, ok)]);
+    expect(results.filter((r) => r === "sent")).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: a.email, subject: "Tes 2 analyses sont terminées", idempotencyKey: `b2b-batch-finished/${batch!.id}` });
+    expect(await notifyBatchFinished(batch!.id, ok)).toBe("already");
+
+    // A send that fails is not marked sent; once its claim is old, the sweep retries it, once.
+    const b2 = await m.store.createBatch(a.email, await properties(a.email, 1));
+    await worker(b2!.id, { ...d, onBatchFinished: undefined });
+    const failing = { send: async () => { throw new Error("resend down"); } };
+    await expect(notifyBatchFinished(b2!.id, failing)).rejects.toThrow("resend down");
+    expect(await notifyBatchFinished(b2!.id, ok)).toBe("already"); // claimed < 10 min ago: nobody doubles it
+    await m.db.from("batch_runs").update({ notify_claimed_at: new Date(Date.now() - 11 * 60_000).toISOString() }).eq("id", b2!.id);
+    // (Older finished batches of the TEST database may be swept too: count this one only.)
+    await notifyDueBatches(ok, 200);
+    expect(sent.filter((x) => x.idempotencyKey === `b2b-batch-finished/${b2!.id}`)).toHaveLength(1);
+    const { data: run } = await m.db.from("batch_runs").select("notified_at").eq("id", b2!.id).single();
+    expect(run?.notified_at).not.toBeNull();
+  }, 120_000);
+
+  it("feature flag: in beta mode only listed accounts get a plan (and so any AI call)", async () => {
+    const { proPlanForOwner } = await import("./rights");
+    const listed = await account("beta-in", 3);
+    const unlisted = await account("beta-out", 3);
+    await m.db.from("b2b_beta_access").insert({ email: listed.email, note: "integration test" });
+    const prev = process.env.B2B_MODE;
+    try {
+      process.env.B2B_MODE = "beta";
+      expect(await proPlanForOwner(listed.email)).not.toBeNull();
+      expect(await proPlanForOwner(unlisted.email)).toBeNull();
+      process.env.B2B_MODE = "off";
+      expect(await proPlanForOwner(listed.email)).toBeNull();
+    } finally {
+      process.env.B2B_MODE = prev;
+      await m.db.from("b2b_beta_access").delete().eq("email", listed.email);
+    }
   }, 60_000);
 
   it("isolation: another account cannot queue, reserve or claim on my data", async () => {

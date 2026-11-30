@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { currentIdentity } from "@/lib/access/session";
 import { getAccessForEmail, type ReportAccess } from "@/lib/access/reportAccess";
 import { SUPABASE_CONFIGURED } from "@/lib/env";
+import { b2bAllowed } from "./access";
 import { proPlanFor, type ProPlan } from "./quota";
 
 export const NO_STORE = { "Cache-Control": "no-store" };
@@ -25,7 +26,9 @@ export async function requirePro(): Promise<{ ok: true; ctx: ProContext } | { ok
     return { ok: false, response: json({ error: "Connecte-toi à ton espace.", code: "login_required" }, 401) };
   }
   const access = await getAccessForEmail(identity.email);
-  const plan = proPlanFor(access);
+  // Feature flag first (B2B_MODE, lib/b2b/access.ts): outside the beta the
+  // professional API answers as if the account had no professional plan.
+  const plan = (await b2bAllowed(identity.email)) ? proPlanFor(access) : null;
   if (!plan) return { ok: false, response: json({ error: "L'espace logements est inclus dans l'offre Conciergerie.", code: "not_pro" }, 403) };
   return { ok: true, ctx: { email: identity.email, plan, access } };
 }

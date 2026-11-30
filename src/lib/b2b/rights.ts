@@ -1,6 +1,7 @@
 import { creditsUsedInPeriod, listGrantsByEmail, normalizeEmail, packCreditsRemaining } from "@/lib/access/accessStore";
 import { pickConciergerieGrant, resolveAccess } from "@/lib/access/entitlements";
 import { proPlanFor, type ProPlan } from "./quota";
+import { b2bAllowed } from "./access";
 
 // Conciergerie rights of an owner email ALREADY verified by the caller
 // (requirePro checks the session cookie on every /api/pro route). The engine
@@ -10,7 +11,7 @@ import { proPlanFor, type ProPlan } from "./quota";
 // are irrelevant here (the dashboard is Conciergerie only).
 export async function proPlanForOwner(ownerEmail: string): Promise<ProPlan | null> {
   const email = normalizeEmail(ownerEmail);
-  if (!email) return null;
+  if (!email || !(await b2bAllowed(email))) return null;
   const grants = await listGrantsByEmail(email);
   const chosen = pickConciergerieGrant(grants, Date.now());
   if (!chosen) return null;

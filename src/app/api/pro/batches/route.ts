@@ -2,7 +2,7 @@ import { NextRequest, after } from "next/server";
 import { requirePro, json } from "@/lib/b2b/auth";
 import { createBatchSchema } from "@/lib/b2b/validation";
 import { startableAnalyses } from "@/lib/b2b/quota";
-import { readinessOf } from "@/lib/b2b/portfolio";
+import { planView, readinessOf } from "@/lib/b2b/portfolio";
 import * as store from "@/lib/b2b/store";
 import { airbnbAutoFetchEnabled, trackB2B } from "@/lib/b2b/runtime";
 import { runServerWorker } from "@/lib/b2b/workerRuntime";
@@ -63,12 +63,16 @@ export async function POST(req: NextRequest) {
   await trackB2B("b2b_batch_created", email, { batch_id: batch.id, queued: batch.items.length, not_queued: notQueued.length, plan: plan.kind });
   after(async () => {
     try {
-      await runServerWorker(startedAt, maxDuration);
+      const report = await runServerWorker(startedAt, maxDuration);
+      // One line per kick-off: lets the pre-production check read how long after() really ran.
+      console.log(`[b2b-kickoff] batch=${batch.id} processed=${report.processed} statuses=${JSON.stringify(report.statuses)} stopped=${JSON.stringify(report.stoppedBy)} ms=${Date.now() - startedAt}`);
     } catch (err) {
       console.error("[pro] kick-off worker failed (the cron takes over):", err instanceof Error ? err.message : err);
     }
   });
-  return json({ batch, notQueued }, 201);
+  // Credits as they are now (queued items included), so the page never shows a stale count.
+  const planNow = planView(plan, await store.activityCounts(email));
+  return json({ batch, notQueued, plan: planNow }, 201);
 }
 
 export async function GET() {

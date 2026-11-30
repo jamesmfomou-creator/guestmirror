@@ -45,6 +45,8 @@ export interface EngineDeps {
   tagAnalysis(analysisId: string, tag: { propertyId: string; platform: string; source: string; batchItemId: string }): Promise<void>;
   consumeCredit(grantId: string, analysisId: string): Promise<{ outcome: string; source?: "monthly" | "pack" | null }>;
   track(event: string, props: Record<string, unknown>): Promise<void>;
+  /** Called once a batch has nothing left to do (the email of lib/b2b/notify.ts). Never blocks the item. */
+  onBatchFinished?(batchId: string): Promise<void>;
 }
 
 export type ItemStep = { done: false; itemId: string; propertyId: string; status: BatchItemStatus; errorCode: string | null; analysisId: string | null };
@@ -129,7 +131,10 @@ export async function processClaimedItem(item: BatchItem, deps: EngineDeps): Pro
   const batchId = item.batchId;
   const finish = async (status: BatchItemStatus, extra: { analysisId?: string | null; errorCode?: string | null; creditSource?: CreditSource | null } = {}) => {
     await deps.finishItem(item.id, { status, ...extra });
-    await deps.refreshBatchStatus(batchId);
+    const batchStatus = await deps.refreshBatchStatus(batchId);
+    if (!["queued", "running"].includes(batchStatus) && deps.onBatchFinished) {
+      await deps.onBatchFinished(batchId).catch(() => {});
+    }
     await deps.track(status === "completed" ? "b2b_item_completed" : status === "locked" ? "b2b_item_locked" : "b2b_item_not_completed", {
       batch_id: batchId,
       batch_item_id: item.id,

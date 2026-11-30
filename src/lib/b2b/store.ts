@@ -3,6 +3,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isPlatformId } from "@/lib/platforms";
 import type { ContentSource } from "@/lib/listingContent";
+import type { AnalysisResult } from "@/lib/types";
 import type { BatchItem, BatchItemStatus, BatchRun, CreditSource, Property, PropertyLastAnalysis } from "./types";
 import { batchStatusFrom } from "./types";
 
@@ -297,6 +298,18 @@ export async function requeueItem(itemId: string, errorCode: string, delayMs: nu
   if (error) throw new Error(`item requeue failed: ${error.message}`);
 }
 
+/** The AI answer of an item, kept until its report is stored (0019). */
+export async function loadAiResult(itemId: string): Promise<AnalysisResult | null> {
+  const { data, error } = await db().from("batch_items").select("ai_result").eq("id", itemId).maybeSingle();
+  if (error) throw new Error(`ai result read failed: ${error.message}`);
+  return (data?.ai_result as AnalysisResult | null) ?? null;
+}
+
+export async function saveAiResult(itemId: string, result: AnalysisResult): Promise<void> {
+  const { error } = await db().from("batch_items").update({ ai_result: result, ai_result_at: new Date().toISOString() }).eq("id", itemId);
+  if (error) throw new Error(`ai result save failed: ${error.message}`);
+}
+
 export type ReserveOutcome = "reserved" | "already" | "no_credit" | "no_grant" | "not_found" | "not_running";
 
 /** Reserves one credit for a running item before its AI call (SQL reserve_b2b_credit). */
@@ -318,6 +331,8 @@ export async function finishItem(
       error_code: result.errorCode ?? null,
       credit_source: result.creditSource ?? null,
       finished_at: new Date().toISOString(),
+      // The kept AI answer is in the stored report now (or useless): dropped.
+      ai_result: null,
     })
     .eq("id", itemId)
     .eq("status", "running");

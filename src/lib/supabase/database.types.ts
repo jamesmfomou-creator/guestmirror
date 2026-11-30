@@ -426,9 +426,16 @@ export interface Database {
         Relationships: [];
       };
       batch_runs: {
-        Row: { id: string; owner_email: string; status: string; total: number; created_at: string; finished_at: string | null };
-        Insert: { id?: string; owner_email: string; status?: string; total: number; created_at?: string; finished_at?: string | null };
+        Row: { id: string; owner_email: string; status: string; total: number; created_at: string; finished_at: string | null; notify_claimed_at: string | null; notified_at: string | null };
+        Insert: { id?: string; owner_email: string; status?: string; total: number; created_at?: string; finished_at?: string | null; notify_claimed_at?: string | null; notified_at?: string | null };
         Update: Partial<Database["public"]["Tables"]["batch_runs"]["Insert"]>;
+        Relationships: [];
+      };
+      // supabase/migrations/0019_b2b_beta_hardening.sql
+      b2b_beta_access: {
+        Row: { email: string; note: string | null; created_at: string };
+        Insert: { email: string; note?: string | null; created_at?: string };
+        Update: Partial<Database["public"]["Tables"]["b2b_beta_access"]["Insert"]>;
         Relationships: [];
       };
       batch_items: {
@@ -447,6 +454,8 @@ export interface Database {
           created_at: string;
           credit_reserved_at: string | null;
           next_attempt_at: string | null;
+          ai_result: unknown;
+          ai_result_at: string | null;
         };
         Insert: {
           id?: string;
@@ -463,6 +472,8 @@ export interface Database {
           created_at?: string;
           credit_reserved_at?: string | null;
           next_attempt_at?: string | null;
+          ai_result?: unknown;
+          ai_result_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["batch_items"]["Insert"]>;
         Relationships: [];

@@ -1,0 +1,61 @@
+# B2B — préproduction Vercel (avant la bêta privée)
+
+But : valider sur une vraie infrastructure Vercel ce qui ne peut pas l'être en local (cron, `after()`, durées, mémoire, coûts), **sans toucher à la production GuestMirror**.
+
+## Pourquoi un projet Vercel séparé
+
+- Les crons Vercel **ne s'exécutent que sur les déploiements de production** d'un projet (doc « Manage cron jobs »). Un déploiement Preview du projet GuestMirror ne déclencherait donc jamais `/api/cron/b2b-worker`.
+- Un Preview partage les variables « Preview » du projet principal ; un projet séparé garantit qu'aucune clé de production (Supabase prod, Stripe live, Resend) n'est utilisée.
+- Recommandation : un second projet **`guestmirror-staging`** dans la même équipe Vercel Pro, branché sur le même dépôt, avec **`b2b-v1` comme branche de production** de ce projet. Ses crons tournent réellement, ses données sont celles du projet Supabase **de test**.
+
+> Coût : ce projet consomme le même crédit mensuel de 20 $ de l'équipe Pro. Avec `DEMO_MODE=true`, l'usage attendu est de quelques centimes (voir « Coûts » plus bas).
+
+## Création (à faire par toi, ou par moi après ton accord explicite)
+
+1. Vercel → *Add New* → *Project* → importer le même dépôt GitHub → nom `guestmirror-staging`.
+2. *Settings → Git → Production Branch* : `b2b-v1`.
+3. *Settings → Deployment Protection* : activer **Vercel Authentication** (le site n'est visible que des membres de l'équipe). Les invocations de cron sont générées par Vercel ; si une protection bloquait le cron, utiliser *Protection Bypass for Automation* (à vérifier lors du premier essai).
+4. *Settings → Functions* : laisser **Fluid compute activé** (défaut) ; noter la région (idéalement proche de Supabase).
+5. Variables d'environnement (*Production* du projet staging uniquement) :
+
+| Variable | Valeur |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | celles du projet Supabase **de test** |
+| `STRIPE_SECRET_KEY` | clé **test** Stripe (`sk_test_…`) |
+| `STRIPE_WEBHOOK_SECRET` | une valeur factice (aucun webhook n'est branché) |
+| `RESEND_API_KEY` | **vide** (aucun e-mail réel) — ou une clé de test limitée à ton adresse si tu valides un envoi |
+| `ANTHROPIC_API_KEY` | **vide** tant que `DEMO_MODE=true` |
+| `DEMO_MODE` | `true` |
+| `B2B_DEMO_DELAY_MS` | `90000` (une analyse démo dure 90 s, comme une vraie) |
+| `B2B_MODE` | `beta` |
+| `CRON_SECRET` | une chaîne aléatoire de 32+ caractères (`openssl rand -hex 24`) |
+| `B2B_DAILY_ANALYSIS_CAP` | `50` |
+| `B2B_WORKER_VERBOSE` | `1` (une ligne de log par passage du cron) |
+| `NEXT_PUBLIC_SITE_URL` | l'URL `*.vercel.app` du projet staging |
+| `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | vides |
+
+6. Base de test : migrations 0016 → 0019 déjà appliquées. Ajouter le(s) compte(s) bêta de test :
+   `insert into b2b_beta_access (email, note) values ('<adresse de test>', 'staging');`
+   et une ligne `access_grants` Conciergerie de test pour cette adresse (comme dans les tests e2e).
+
+## Vérifications (dans l'ordre)
+
+| # | Ce qu'on vérifie | Comment | Attendu |
+|---|---|---|---|
+| 1 | Protection du worker | `curl -i https://<staging>/api/cron/b2b-worker` puis avec `-H "Authorization: Bearer mauvais"` | `401` les deux fois |
+| 2 | Le cron tourne réellement | Vercel → *Settings → Cron Jobs* puis *Logs* filtrés sur `/api/cron/b2b-worker` | une invocation par minute, `200`, `{"processed":0,…}` à vide |
+| 3 | `after()` démarre le lot | lancer 6 logements depuis `/espace/logements`, **fermer le navigateur** | log `[b2b-kickoff] … ms=…` ; analyses terminées sans navigateur |
+| 4 | Durée maximale effective | lancer 20 logements (démo 90 s chacun, 2 à la fois ≈ 15 min) | `[b2b-kickoff]` s'arrête vers 785 s (`stopped:{"time":…}`), le cron prend la suite ; aucune erreur `FUNCTION_INVOCATION_TIMEOUT` |
+| 5 | Reprise après interruption | pendant le lot, *Instant Rollback* ou redéploiement du projet staging (tue les fonctions en cours) | les logements « en cours » repassent seuls après 6 min, tentative 2, aucun doublon (`select attempt_id, count(*) from analyses group by 1 having count(*) > 1` → vide) |
+| 6 | Limites de concurrence | 2 comptes bêta lancent chacun 10 logements | jamais plus de 2 « en cours » par compte, 6 au total (`select owner_email, count(*) from batch_items bi join batch_runs br on br.id = bi.batch_id where bi.status = 'running' group by 1`) |
+| 7 | Cron chevauchant | pendant le test 4 | plusieurs invocations simultanées dans les logs, aucune analyse en double |
+| 8 | Impact B2C | pendant le test 6, lancer 3 analyses B2C sur le staging | temps de réponse `/api/analyze` comparable à un staging au repos (Observability → p75) |
+| 9 | Coûts réels | Vercel → *Usage* → Functions, filtrer `/api/cron/b2b-worker` et `/api/pro/batches` | relever GB-heures, Active CPU, invocations pour N analyses ; comparer à l'estimation |
+| 10 | (optionnel, avec ton accord) vraie IA | `DEMO_MODE=false`, `ANTHROPIC_API_KEY` de test, **3 logements** | coût ≈ 0,25 $ ; durées réelles ; tokens dans `analytics_events` (`b2b_analysis_completed`) |
+| 11 | (optionnel, avec ton accord) e-mail réel | `RESEND_API_KEY` + un lot sur **ton** adresse | un seul e-mail, même si le cron repasse |
+
+## Coûts (tarifs officiels vérifiés le 30/11/2026)
+
+- Vercel Pro (vercel.com/pricing, docs Functions) : 20 $/mois avec 20 $ de crédit d'usage. Active CPU dès 0,128 $/h (Paris : 0,177 $/h), mémoire provisionnée dès 0,0106 $/Go-h (Paris : 0,0146 $/Go-h), 0,60 $ par million d'invocations. L'attente d'une API externe n'est **pas** facturée en Active CPU, la mémoire l'est.
+- Anthropic (platform.claude.com/docs/en/about-claude/pricing) : Claude Sonnet 5 = 2 $ / M tokens en entrée, 10 $ / M en sortie (la hausse annoncée à 3 $/15 $ « will not occur »).
+- Staging en `DEMO_MODE` : cron ≈ 43 200 invocations/mois ≈ 0,40 $ ; un test de 20 logements à 90 s ≈ 0,02 $ de mémoire.

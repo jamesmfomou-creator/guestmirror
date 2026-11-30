@@ -17,7 +17,7 @@ import { BRAND_NAME } from "@/lib/brand";
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "GuestMirror <onboarding@resend.dev>";
 
-async function sendEmail(params: { to: string; subject: string; html: string }): Promise<void> {
+async function sendEmail(params: { to: string; subject: string; html: string; idempotencyKey?: string }): Promise<void> {
   if (!EMAIL_CONFIGURED) return;
 
   const res = await fetch("https://api.resend.com/emails", {
@@ -25,6 +25,8 @@ async function sendEmail(params: { to: string; subject: string; html: string }):
     headers: {
       Authorization: `Bearer ${RESEND_API_KEY}`,
       "Content-Type": "application/json",
+      // Only B2B notifications pass one (Resend drops a repeat of the same key).
+      ...(params.idempotencyKey ? { "Idempotency-Key": params.idempotencyKey } : {}),
     },
     body: JSON.stringify({
       from: FROM_EMAIL,
@@ -184,3 +186,6 @@ export async function sendSpaceReadyEmail(params: { to: string; offer: "lifetime
     `,
   });
 }
+
+/** B2B notifications (lib/b2b/notify.ts) reuse the same sender. */
+export { sendEmail as sendTransactionalEmail };

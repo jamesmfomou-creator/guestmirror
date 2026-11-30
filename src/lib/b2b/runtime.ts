@@ -11,6 +11,11 @@ import { buildUrlCoverage, screenshotCoverage } from "@/lib/photoCoverage";
 import { descriptionExcerpt } from "@/lib/listingMakeover";
 import { consumeAnalysisCredit } from "@/lib/access/accessStore";
 import { proPlanForOwner } from "./rights";
+import { notifyBatchFinished, type NotifyDeps } from "./notify";
+import { sendTransactionalEmail } from "@/lib/email";
+
+/** Real sender of B2B notifications (no-op while RESEND_API_KEY is empty, as in every test). */
+export const batchEmailSender: NotifyDeps = { send: (p) => sendTransactionalEmail(p) };
 import type { ListingContent } from "@/lib/listingContent";
 import { EMPTY_FACTS } from "@/lib/listingContent";
 import { analysisPlatformFor } from "@/lib/platformCriteria";
@@ -96,7 +101,25 @@ export async function trackB2B(event: string, ownerEmail: string | null, props: 
 }
 
 /** One analysis from a ListingContent, idempotent per attempt id. */
-export async function runAnalysis(content: ListingContent, attemptId: string, ownerEmail: string): Promise<{ analysisId: string; score: number }> {
+/** The model call, injectable for tests (production: analyzeListing). */
+export type Analyzer = typeof analyzeListing;
+
+/**
+ * One analysis from a ListingContent, idempotent per attempt id. Two layers
+ * against paying twice for the same item after a crash:
+ *  - the stored report (attempt id, unique) -> no AI call, no new report;
+ *  - the AI answer kept on the batch item right after the call
+ *    (batch_items.ai_result, 0019) -> a crash between the AI answer and the
+ *    stored report reuses that answer instead of a second AI call.
+ * Double BILLING of the owner is prevented separately, by the credit
+ * functions (one credit per report, consume_analysis_credit idempotent).
+ */
+export async function runAnalysis(
+  content: ListingContent,
+  attemptId: string,
+  ownerEmail: string,
+  analyzer?: Analyzer
+): Promise<{ analysisId: string; score: number }> {
   const existing = await findAnalysisByAttemptId(attemptId);
   if (existing) return { analysisId: existing.id, score: existing.overall_score };
 
@@ -113,7 +136,7 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
   const platform = analysisPlatformFor(content.platform) ?? "airbnb";
   const listingPlatform = platform === "airbnb" ? {} : { listing_platform: platform };
 
-  if (DEMO_MODE) {
+  if (DEMO_MODE && !analyzer) {
     // Local tests only: lets a demo analysis take a few seconds, as a real
     // one does, to observe closing the browser or killing the server mid-run.
     const delay = Number(process.env.B2B_DEMO_DELAY_MS);
@@ -129,7 +152,11 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
     content.source === "link"
       ? buildUrlCoverage(content.galleryImageCount, content.images.map(() => true))
       : screenshotCoverage(images.length);
-  const ai = await analyzeListing({
+  const itemId = attemptId.startsWith("b2b:") ? attemptId.slice(4) : null;
+  const kept = itemId ? await store.loadAiResult(itemId).catch(() => null) : null;
+  const ai = kept
+    ? { result: kept, model: null, aiInputTokens: null, aiOutputTokens: null, retryCount: 0, attemptOutcomes: ["reused"] }
+    : await (analyzer ?? analyzeListing)({
     images,
     input,
     extractedListingText: {
@@ -144,6 +171,9 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
     platform,
     textSource: content.source === "link" ? "link" : "manual",
   });
+  if (itemId && !kept) {
+    await store.saveAiResult(itemId, ai.result).catch((err) => console.error(`[b2b] ai result not kept item=${itemId}:`, err instanceof Error ? err.message : err));
+  }
   const tempId = randomUUID();
   const stored = await Promise.all(images.map((img, i) => storeImage(tempId, i, img.base64, img.mediaType)));
   let result = { ...ai.result, photo_coverage: coverage };
@@ -162,6 +192,7 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
     ai_output_tokens: ai.aiOutputTokens,
     ai_retry_count: ai.retryCount,
     ai_attempt_outcomes: ai.attemptOutcomes.join(","),
+    ai_result_reused: Boolean(kept),
     image_count: images.length,
     total_duration_ms: Date.now() - startedAt,
   });
@@ -188,5 +219,13 @@ export function engineDepsFor(ownerEmail: string): EngineDeps {
       return { outcome: r.outcome, source: r.source };
     },
     track: (event, props) => trackB2B(event, ownerEmail, props),
+    onBatchFinished: async (batchId) => {
+      try {
+        await notifyBatchFinished(batchId, batchEmailSender);
+      } catch (err) {
+        // Retried by the cron sweep (notifyDueBatches).
+        console.error(`[b2b] batch email failed batch=${batchId}:`, err instanceof Error ? err.message : err);
+      }
+    },
   };
 }

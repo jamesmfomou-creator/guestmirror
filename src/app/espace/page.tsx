@@ -10,6 +10,7 @@ import { LogoutButton } from "@/components/account/LogoutButton";
 import { ManageSubscriptionLink } from "@/components/result/ManageSubscriptionLink";
 import { proPlanFor } from "@/lib/b2b/quota";
 import { activityCounts } from "@/lib/b2b/store";
+import { b2bAllowed } from "@/lib/b2b/access";
 
 // Mon espace GuestMirror: the offer, the analyses and the account of the
 // email THIS BROWSER PROVED (6-digit code, lib/access/session.ts). Nothing is
@@ -69,7 +70,7 @@ async function Espace({ email }: { email: string }) {
     }),
   ]);
   // B2B (Conciergerie only): grouped analyses still running on the server.
-  const isPro = proPlanFor(access) !== null;
+  const isPro = proPlanFor(access) !== null && (await b2bAllowed(email));
   const pending = isPro ? await activityCounts(email).then((c) => c.pending).catch(() => 0) : 0;
 
   return (

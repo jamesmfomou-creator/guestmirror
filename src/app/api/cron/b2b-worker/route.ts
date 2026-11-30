@@ -2,6 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { SUPABASE_CONFIGURED } from "@/lib/env";
 import { runServerWorker } from "@/lib/b2b/workerRuntime";
+import { b2bMode } from "@/lib/b2b/access";
 
 // Background worker of grouped analyses, called by Vercel Cron every minute
 // (vercel.json; production deployments only). Vercel sends
@@ -23,7 +24,9 @@ export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!SUPABASE_CONFIGURED) return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  // B2B switched off: the queue is not even read (lib/b2b/access.ts).
+  if (b2bMode() === "off") return NextResponse.json({ processed: 0, mode: "off" }, { headers: { "Cache-Control": "no-store" } });
   const report = await runServerWorker(startedAt, maxDuration);
-  if (report.processed > 0) console.log(`[b2b-worker] processed=${report.processed} statuses=${JSON.stringify(report.statuses)} stopped=${JSON.stringify(report.stoppedBy)} ms=${Date.now() - startedAt}`);
+  if (report.processed > 0 || process.env.B2B_WORKER_VERBOSE === "1") console.log(`[b2b-worker] processed=${report.processed} statuses=${JSON.stringify(report.statuses)} stopped=${JSON.stringify(report.stoppedBy)} ms=${Date.now() - startedAt}`);
   return NextResponse.json(report, { headers: { "Cache-Control": "no-store" } });
 }

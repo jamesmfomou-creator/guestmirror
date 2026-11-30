@@ -192,6 +192,7 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
       const res = await proFetch<{
         batch: BatchRun;
         notQueued: { propertyId: string; reason: string }[];
+        plan: PortfolioView["plan"];
       }>("/api/pro/batches", {
         method: "POST",
         body: { propertyIds: ids },
@@ -207,6 +208,7 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
       }
       setSelected(new Set());
       upsertBatch(res.batch);
+      setData((d) => ({ ...d, plan: res.plan }));
       setFocusBatchId(res.batch.id);
       track("b2b_batch_started", {
         batch_id: res.batch.id,
