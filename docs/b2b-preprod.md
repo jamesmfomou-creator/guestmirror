@@ -59,3 +59,15 @@ But : valider sur une vraie infrastructure Vercel ce qui ne peut pas l'être en 
 - Vercel Pro (vercel.com/pricing, docs Functions) : 20 $/mois avec 20 $ de crédit d'usage. Active CPU dès 0,128 $/h (Paris : 0,177 $/h), mémoire provisionnée dès 0,0106 $/Go-h (Paris : 0,0146 $/Go-h), 0,60 $ par million d'invocations. L'attente d'une API externe n'est **pas** facturée en Active CPU, la mémoire l'est.
 - Anthropic (platform.claude.com/docs/en/about-claude/pricing) : Claude Sonnet 5 = 2 $ / M tokens en entrée, 10 $ / M en sortie (la hausse annoncée à 3 $/15 $ « will not occur »).
 - Staging en `DEMO_MODE` : cron ≈ 43 200 invocations/mois ≈ 0,40 $ ; un test de 20 logements à 90 s ≈ 0,02 $ de mémoire.
+
+## Constats de la première préproduction (30/11/2026)
+
+Projet `guestmirror-staging` créé (aucun abonnement ajouté : pas de frais par projet sur Pro ; protection « Vercel Authentication » sur tous les déploiements, incluse). Déployé avec `vercel deploy --prod` depuis un worktree de `b2b-v1` (le dossier principal reste lié au projet de production).
+
+- Le cron est bien enregistré par un déploiement CLI, et **le cron Vercel atteint la fonction malgré la protection** (un lot mis en file directement en base a été pris 3 s après).
+- Pour les tests automatisés : *Protection Bypass for Automation* (gratuit), passé en paramètre `?x-vercel-protection-bypass=…` (l'en-tête seul était refusé) ; `&x-vercel-set-bypass-cookie=true` pour un navigateur.
+- Connexion sans e-mail : un code connu est inséré dans `email_verifications` de la base **de test** (même hachage que l'application), puis `/api/access/verify`. Aucun changement de code.
+- `B2B_DEMO_DELAY_MS` est plafonné à 60 s dans le code (≈ 69 s par analyse simulée).
+- La base de test est partagée : ne pas lancer de tests locaux pendant que la préproduction tourne en IA réelle (son cron traiterait aussi les lots locaux), et le plafond quotidien compte tous les lots de la base de test du jour.
+
+Résultats : 20 logements lancés navigateur fermé, terminés en 11,9 min avec 3 autres comptes en parallèle ; jamais plus de 2 analyses par compte ni 6 au total ; 0 doublon ; 1 crédit par rapport ; reprise d'un élément interrompu par le vrai cron (tentative 2) ; réservation expirée libérée, réservation active protégée ; isolation des comptes ; B2C sous charge : landing 74-81 ms (au repos 84-208 ms), analyse B2C simulée 2,8 s en moyenne (au repos 3,1 s).
