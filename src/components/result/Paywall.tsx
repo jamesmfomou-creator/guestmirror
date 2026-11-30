@@ -11,7 +11,7 @@ import type { PaywallPreview } from "@/lib/paywallPreview";
 import { PaywallPreviewV2 } from "./PaywallPreviewV2";
 import { ConciergerieCheckoutSheet } from "./ConciergerieCheckoutSheet";
 import { SHOW_OFFERS_EVENT } from "./ImprovementPlanCard";
-import { ADDON_PACK, OFFERS, formatEur, type OfferId } from "@/lib/plans";
+import { ADDON_PACK, OFFERS, type OfferId } from "@/lib/plans";
 
 type Plan = OfferId;
 
@@ -54,6 +54,7 @@ export function Paywall({
   singleCopy = false,
   hidePreviewContents = false,
   revealOnRequest = false,
+  oneTimeFeatures,
 }: {
   analysisId: string;
   canceled?: boolean;
@@ -87,6 +88,12 @@ export function Paywall({
    * when coming back from a canceled checkout or with a #formules link.
    */
   revealOnRequest?: boolean;
+  /**
+   * Offer card one_time_v2: the 7,90 € card lists what THIS report holds
+   * (lib/offerCard.ts, built server side: counts and fixed wording only).
+   * Absent or empty: the generic list.
+   */
+  oneTimeFeatures?: string[];
 }) {
   const [loadingPlan, setLoadingPlan] = useState<Plan | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +153,11 @@ export function Paywall({
   // The three offers themselves on screen (journey goal_value_v1): the
   // denominator for "chose an offer", whatever the paywall head above them.
   const offersRef = useInViewOnce<HTMLDivElement>(() => {
-    track("offers_viewed", { analysisId, presentation: preview ? "v2" : "control" });
+    track("offers_viewed", {
+      analysisId,
+      presentation: preview ? "v2" : "control",
+      one_time_features: oneTimeFeatures && oneTimeFeatures.length > 0 ? "report_counts" : "generic",
+    });
   }, 0.25);
 
   // UX nudge only -- never hides or blocks the other plans.
@@ -259,7 +270,13 @@ export function Paywall({
         <>
           <div className="text-center">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              {abVariant === "B" && !singleCopy ? "Passe du diagnostic à l'action." : "Débloque ton analyse complète"}
+              {/* Offer card one_time_v2: the result page (singleCopy) heads the
+                  offers with the action they lead to, not the analysis. */}
+              {singleCopy
+                ? "Passe du diagnostic à l'action"
+                : abVariant === "B"
+                  ? "Passe du diagnostic à l'action."
+                  : "Débloque ton analyse complète"}
             </h2>
             <p className="mx-auto mt-2 max-w-lg text-sm text-muted">
               {abVariant === "B" && !singleCopy
@@ -305,19 +322,18 @@ export function Paywall({
       <div ref={offersRef} id="formules" className={`scroll-mt-24 outline-none ${preview ? "mt-4" : "mt-7"}`}>
         <PricingCards
           highlight="one_time"
+          oneTimeFeatures={oneTimeFeatures}
           showConciergeBanner={showConciergeBanner}
           oneTimeAction={
             <Button
               size="lg"
-              className="mt-6 w-full"
+              // The paywall's main action: the visitor has seen the free
+              // diagnostic, this button sells the optimised listing.
+              className="btn-sheen mt-6 w-full whitespace-normal shadow-[0_14px_28px_-12px_rgba(217,103,63,0.7)]"
               onClick={() => handleSelect("one_time")}
               disabled={loadingPlan !== null}
             >
-              {loadingPlan === "one_time"
-                ? "Redirection…"
-                : preview
-                  ? `Débloquer mes recommandations\u00a0—\u00a0${formatEur(OFFERS.one_time.amountEur).replace(/ /g, "\u00a0")}`
-                  : `Débloquer mon rapport\u00a0—\u00a0${formatEur(OFFERS.one_time.amountEur).replace(/ /g, "\u00a0")}`}
+              {loadingPlan === "one_time" ? "Redirection…" : "Obtenir mon annonce optimisée"}
             </Button>
           }
           conciergerieAction={

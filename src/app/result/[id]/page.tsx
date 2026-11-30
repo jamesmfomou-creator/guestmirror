@@ -39,6 +39,7 @@ import { ListingContext } from "@/components/result/ListingContext";
 import { FreeInsight } from "@/components/result/FreeInsight";
 import { ImprovementPlanCard } from "@/components/result/ImprovementPlanCard";
 import { buildFreeReveal } from "@/lib/freeReveal";
+import { buildOneTimeOfferLines } from "@/lib/offerCard";
 import { GoalPrompt } from "@/components/result/GoalPrompt";
 import { OwnershipVerify } from "@/components/result/OwnershipVerify";
 import { maskEmail } from "@/lib/access/maskEmail";
@@ -123,6 +124,9 @@ export default async function ResultPage({
   // Journey goal_value_v1: the revealed weakness is tied to the stored goal
   // (lib/goalValue.ts), wording only; no goal: the neutral framing.
   const freeReveal = !unlocked && !incomplete ? buildFreeReveal(analysis.result, analysis.goal) : null;
+  // Offer card one_time_v2: the 7,90 € card's lines from this report's real
+  // counts (strings only reach the client, never report content).
+  const oneTimeOfferLines = freeReveal ? buildOneTimeOfferLines(analysis.result, images.length) : undefined;
   // Free result makeover_v1: "Avant / Après" of the visitor's own listing,
   // built from the stored report and its real photos (no AI call, nothing
   // invented). null: nothing to compare, or switched off for an incident
@@ -296,6 +300,7 @@ export default async function ResultPage({
               singleCopy
               hidePreviewContents
               revealOnRequest
+              oneTimeFeatures={oneTimeOfferLines}
               {...(paywallPreview ? { preview: paywallPreview, emailsReportLink } : {})}
             />
           )}

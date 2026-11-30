@@ -16,6 +16,8 @@ export function PricingCards({
   highlight = "conciergerie",
   showConciergeBanner,
   lifetimePromo,
+  oneTimeFeatures,
+  oneTimeNote,
 }: {
   oneTimeAction: ReactNode;
   conciergerieAction: ReactNode;
@@ -24,7 +26,16 @@ export function PricingCards({
   showConciergeBanner?: boolean;
   /** Marketing campaign treatment of "Accès à vie" (components/promo). */
   lifetimePromo?: { badge: string; content: ReactNode };
+  /** Paywall: the report's real deliverables (lib/offerCard.ts), counts only. */
+  oneTimeFeatures?: string[];
+  /** Replaces the 7,90 € card's line under its button. */
+  oneTimeNote?: ReactNode;
 }) {
+  const oneTimePlan = {
+    ...ONE_TIME_PLAN,
+    ...(oneTimeFeatures && oneTimeFeatures.length > 0 ? { features: oneTimeFeatures } : {}),
+    ...(oneTimeNote ? { note: oneTimeNote } : {}),
+  };
   return (
     <div>
       {showConciergeBanner && (
@@ -33,7 +44,7 @@ export function PricingCards({
         </p>
       )}
       <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 md:grid-cols-3">
-        <PricingCard plan={ONE_TIME_PLAN} highlighted={highlight === "one_time"} action={oneTimeAction} />
+        <PricingCard plan={oneTimePlan} highlighted={highlight === "one_time"} action={oneTimeAction} />
         <PricingCard plan={CONCIERGERIE_PLAN} highlighted={highlight === "conciergerie"} action={conciergerieAction} />
         <div id="acces-a-vie" className="scroll-mt-28 md:h-full">
           <PricingCard
