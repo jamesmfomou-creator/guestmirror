@@ -88,6 +88,9 @@ export interface AnalysisResult {
   // Which photos the AI actually saw (lib/photoCoverage.ts), set server side
   // in api/analyze -- never produced by the model. Absent on older reports.
   photo_coverage?: import("@/lib/photoCoverage").PhotoCoverage | null;
+  // B2B reports of another platform (lib/platformCriteria.ts): "booking" or
+  // "abritel". Absent = Airbnb (every B2C report).
+  listing_platform?: "booking" | "abritel" | null;
 }
 
 export type PaymentStatus = "none" | "pending" | "paid";

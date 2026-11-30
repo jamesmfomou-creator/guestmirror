@@ -4,11 +4,11 @@ import { isAirbnbUrl } from "@/lib/airbnbUrl";
 // dashboard to label a pasted link, and by the server to tag properties and
 // analyses. Recognising a link never fetches it.
 //
-// Platform readiness: the analysis prompt (lib/ai.ts) is written for Airbnb
-// listings (its title rules are Airbnb's). Until a platform has its own
-// validated criteria, its properties can be stored but are not analysed:
-// the batch engine skips them with "platform_not_ready" instead of producing
-// a report that would apply Airbnb's rules to a Booking.com listing.
+// Platform readiness: a platform is analysed only with its own criteria grid
+// (lib/platformCriteria.ts): Airbnb (historical prompt), Booking.com and
+// Abritel (Vrbo uses Abritel's grid). Other platforms can be stored but are
+// not analysed: the batch engine skips them with "platform_not_ready"
+// instead of applying another platform's rules.
 
 export const PLATFORM_IDS = ["airbnb", "booking", "abritel", "vrbo", "other", "unknown"] as const;
 export type PlatformId = (typeof PLATFORM_IDS)[number];
@@ -29,9 +29,9 @@ export interface PlatformInfo {
 
 export const PLATFORMS: Record<PlatformId, PlatformInfo> = {
   airbnb: { id: "airbnb", label: "Airbnb", analysisReady: true, linkFetch: true },
-  booking: { id: "booking", label: "Booking.com", analysisReady: false, linkFetch: false },
-  abritel: { id: "abritel", label: "Abritel", analysisReady: false, linkFetch: false },
-  vrbo: { id: "vrbo", label: "Vrbo", analysisReady: false, linkFetch: false },
+  booking: { id: "booking", label: "Booking.com", analysisReady: true, linkFetch: false },
+  abritel: { id: "abritel", label: "Abritel", analysisReady: true, linkFetch: false },
+  vrbo: { id: "vrbo", label: "Vrbo", analysisReady: true, linkFetch: false },
   other: { id: "other", label: "Autre plateforme", analysisReady: false, linkFetch: false },
   unknown: { id: "unknown", label: "Plateforme non précisée", analysisReady: true, linkFetch: false },
 };

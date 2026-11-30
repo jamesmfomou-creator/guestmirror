@@ -2,7 +2,8 @@ import { AnalysisResult } from "@/lib/types";
 import { BRAND_NAME } from "@/lib/brand";
 import { Section } from "./Section";
 import { CopyButton } from "@/components/ui/CopyButton";
-import { AIRBNB_TITLE_MAX_LENGTH, sanitizeAirbnbTitles, titleCharCount } from "@/lib/titles";
+import { sanitizeTitles, titleCharCount } from "@/lib/titles";
+import { reportPlatform } from "@/lib/platformCriteria";
 
 export function TitleSection({ result }: { result: AnalysisResult }) {
   const { title_analysis } = result;
@@ -10,11 +11,14 @@ export function TitleSection({ result }: { result: AnalysisResult }) {
   // no-op for new analyses (already clean when stored), but guarantees an
   // analysis stored before this limit existed still never renders a
   // title over AIRBNB_TITLE_MAX_LENGTH.
-  const suggestedTitles = sanitizeAirbnbTitles(title_analysis.suggested_titles);
+  // Platform of a B2B report (absent = Airbnb, every B2C report: 50 characters).
+  const platform = reportPlatform(result.listing_platform);
+  const suggestedTitles = sanitizeTitles(title_analysis.suggested_titles, platform.titleMaxLength);
+  const isBookingName = platform.id === "booking";
   return (
-    <Section title="Ton titre">
+    <Section title={isBookingName ? "Nom de l'établissement" : "Ton titre"}>
       <div className="card p-6">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-2">Ton titre actuel</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-2">{isBookingName ? "Nom actuel" : "Ton titre actuel"}</p>
         <p className="mt-2 text-lg font-medium">&ldquo;{title_analysis.current_title}&rdquo;</p>
         <p className="mt-1 text-sm text-muted">Score : {result.scores.title}/100</p>
 
@@ -42,7 +46,7 @@ export function TitleSection({ result }: { result: AnalysisResult }) {
               <div>
                 <span className="text-sm text-foreground">{t}</span>
                 <p className="mt-1 text-xs text-muted-2">
-                  {titleCharCount(t)} / {AIRBNB_TITLE_MAX_LENGTH} caractères
+                  {titleCharCount(t)} / {platform.titleMaxLength} caractères
                 </p>
               </div>
               <CopyButton text={t} />

@@ -30,14 +30,17 @@ export interface PropertyView {
 
 export interface PlanView {
   kind: ProPlan["kind"];
-  /** Analyses that may start now (credits or daily cap, minus running ones). */
+  /** Analyses that may still be queued (credits minus queued/running items). */
   startable: number;
-  monthly: number | null;
-  extra: number | null;
-  quota: number | null;
+  /** Items queued or running now, each holding (or about to hold) a credit. */
+  pending: number;
+  /** Monthly analyses left, and the monthly quota. */
+  monthly: number;
+  quota: number;
+  /** Unused pack analyses (never expire). */
+  extra: number;
   periodEnd: string | null;
-  blockedReason: string | null;
-  dailyCap: number | null;
+  blockedReason: ProPlan["blockedReason"];
 }
 
 export interface PortfolioView {
@@ -76,12 +79,17 @@ export async function toPropertyView(p: Property, last: PropertyLastAnalysis | n
   };
 }
 
-export function planView(plan: ProPlan, counts: { running: number; startedToday: number }): PlanView {
-  const startable = startableAnalyses(plan, counts);
-  if (plan.kind === "conciergerie") {
-    return { kind: plan.kind, startable, monthly: plan.monthly, extra: plan.extra, quota: plan.quota, periodEnd: plan.periodEnd, blockedReason: plan.blockedReason, dailyCap: null };
-  }
-  return { kind: plan.kind, startable, monthly: null, extra: null, quota: null, periodEnd: null, blockedReason: null, dailyCap: B2B_LIMITS.unlimitedDailyCap };
+export function planView(plan: ProPlan, counts: { pending: number }): PlanView {
+  return {
+    kind: plan.kind,
+    startable: startableAnalyses(plan, counts),
+    pending: counts.pending,
+    monthly: plan.monthly,
+    quota: plan.quota,
+    extra: plan.extra,
+    periodEnd: plan.periodEnd,
+    blockedReason: plan.blockedReason,
+  };
 }
 
 export async function getPortfolio(email: string, plan: ProPlan): Promise<PortfolioView> {

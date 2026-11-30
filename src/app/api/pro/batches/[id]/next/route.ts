@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePro, json } from "@/lib/b2b/auth";
-import { B2B_LIMITS } from "@/lib/b2b/quota";
 import { processNextItem } from "@/lib/b2b/engine";
 import { engineDepsFor } from "@/lib/b2b/runtime";
 import * as store from "@/lib/b2b/store";
@@ -20,11 +19,10 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const batch = await store.getBatch(id, auth.ctx.email);
   if (!batch) return json({ error: "Analyse groupée introuvable." }, 404);
 
-  const counts = await store.activityCounts(auth.ctx.email);
-  if (counts.running >= B2B_LIMITS.maxConcurrency) return json({ busy: true, retryAfterMs: 5000 }, 429);
-
   try {
     const step = await processNextItem(id, engineDepsFor(auth.ctx.email));
+    // Concurrency is decided atomically by the claim (claim_b2b_item).
+    if ("busy" in step) return json({ busy: true, retryAfterMs: 5000 }, 429);
     return json({ step, batch: await store.getBatch(id, auth.ctx.email) });
   } catch (err) {
     console.error(`[pro] batch step failed batch=${id}:`, err instanceof Error ? err.message : err);

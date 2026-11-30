@@ -42,7 +42,7 @@ const conciergerie = (credits: number): ProPlan => ({
 });
 
 /** In-memory world: a queue of items, properties, a credit counter. */
-function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: number; autoFetch?: boolean; fetchOk?: boolean; analysisFails?: string }) {
+function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: number; autoFetch?: boolean; fetchOk?: boolean; analysisFails?: string; reserveCredits?: number }) {
   let credits = opts.credits ?? (opts.plan?.kind === "conciergerie" ? opts.plan.credits : 0);
   const items: BatchItem[] = opts.properties.map((p, i) => ({
     id: `i${i}`,
@@ -65,14 +65,27 @@ function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: n
     return { analysisId: id, score: 61 };
   });
   const consumeCredit = vi.fn(async () => (credits > 0 ? (credits--, { outcome: "consumed", source: "monthly" as const }) : { outcome: "quota_exhausted" }));
+  // Reservations as reserve_b2b_credit computes them: credits minus the
+  // other running items holding one.
+  const reserved = new Set<string>();
+  const reserveCredit = vi.fn(async (itemId: string) => {
+    const it = items.find((i) => i.id === itemId)!;
+    if (it.status !== "running") return "not_running" as const;
+    if (reserved.has(itemId)) return "already" as const;
+    const held = [...reserved].filter((id) => items.find((i) => i.id === id)?.status === "running").length;
+    if ((opts.reserveCredits ?? credits) - held <= 0) return "no_credit" as const;
+    reserved.add(itemId);
+    return "reserved" as const;
+  });
   const deps: EngineDeps = {
     claimNextItem: async () => {
       const it = items.find((i) => i.status === "queued");
-      if (!it) return null;
+      if (!it) return { outcome: "empty" as const };
       it.status = "running";
       it.attempts++;
-      return { ...it };
+      return { outcome: "claimed" as const, item: { ...it } };
     },
+    reserveCredit,
     getProperty: async (id) => opts.properties.find((p) => p.id === id) ?? null,
     finishItem: async (id, r) => {
       const it = items.find((i) => i.id === id)!;
@@ -80,7 +93,6 @@ function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: n
     },
     refreshBatchStatus: async () => batchStatusFrom(items),
     plan: async () => (opts.plan?.kind === "conciergerie" ? { ...opts.plan, credits } : opts.plan),
-    activity: async () => ({ running: 0, startedToday: 0 }),
     airbnbAutoFetchEnabled: () => opts.autoFetch ?? true,
     fetchAirbnb: async () =>
       opts.fetchOk === false
@@ -93,7 +105,7 @@ function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: n
     track: async () => {},
   };
   const statuses = () => items.map((i) => [i.status, i.errorCode] as [BatchItemStatus, string | null]);
-  return { deps, items, runAnalysis, consumeCredit, statuses, credits: () => credits };
+  return { deps, items, runAnalysis, consumeCredit, reserveCredit, statuses, credits: () => credits };
 }
 
 async function drain(deps: EngineDeps) {
@@ -121,11 +133,41 @@ describe("processNextItem", () => {
   });
 
   it("keeps the report locked if the credit vanished during the analysis", async () => {
-    const w = world({ properties: [property()], plan: conciergerie(1), credits: 0 });
-    // plan() says 1 credit at the start, but consumption finds none.
+    // Reserved, then a B2C unlock of the same account used the last credit.
+    const w = world({ properties: [property()], plan: conciergerie(1), credits: 0, reserveCredits: 1 });
     w.deps.plan = async () => conciergerie(1);
     await drain(w.deps);
     expect(w.statuses()).toEqual([["locked", "no_credit"]]);
+  });
+
+  it("never calls the AI without a reserved credit", async () => {
+    const w = world({ properties: [property()], plan: conciergerie(1), reserveCredits: 0 });
+    await drain(w.deps);
+    expect(w.statuses()).toEqual([["skipped", "no_credit"]]);
+    expect(w.runAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("reserves after the content checks, so a skipped item holds nothing", async () => {
+    const w = world({ properties: [property({ platform: "other", source: "manual", imagePaths: ["x"] })], plan: conciergerie(3) });
+    await drain(w.deps);
+    expect(w.reserveCredit).not.toHaveBeenCalled();
+  });
+
+  it("stops a worker when the account already runs the maximum", async () => {
+    const w = world({ properties: [property()], plan: conciergerie(3) });
+    w.deps.claimNextItem = async () => ({ outcome: "busy" });
+    expect(await processNextItem("b1", w.deps)).toEqual({ done: false, busy: true });
+    expect(w.runAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("fails the item when the reservation cannot be checked, without AI", async () => {
+    const w = world({ properties: [property()], plan: conciergerie(3) });
+    w.deps.reserveCredit = async () => {
+      throw new Error("db down");
+    };
+    await drain(w.deps);
+    expect(w.statuses()).toEqual([["failed", "credit_error"]]);
+    expect(w.runAnalysis).not.toHaveBeenCalled();
   });
 
   it("consumes nothing when the analysis fails", async () => {
@@ -136,7 +178,7 @@ describe("processNextItem", () => {
   });
 
   it("skips platforms whose criteria are not ready, without AI", async () => {
-    const w = world({ properties: [property({ platform: "booking", source: "manual", imagePaths: ["x"] })], plan: conciergerie(3) });
+    const w = world({ properties: [property({ platform: "other", source: "manual", imagePaths: ["x"] })], plan: conciergerie(3) });
     await drain(w.deps);
     expect(w.statuses()).toEqual([["skipped", "platform_not_ready"]]);
     expect(w.runAnalysis).not.toHaveBeenCalled();
@@ -160,18 +202,6 @@ describe("processNextItem", () => {
     const w = world({ properties: [property()], plan: conciergerie(3), fetchOk: false });
     await drain(w.deps);
     expect(w.statuses()).toEqual([["failed", "extraction_failed"]]);
-  });
-
-  it("unlimited rights: no credit consumed, daily cap enforced", async () => {
-    const w = world({ properties: [property({ id: "p1" }), property({ id: "p2" })], plan: { kind: "unlimited", source: "lifetime" } });
-    w.deps.activity = async () => ({ running: 0, startedToday: 30 });
-    await drain(w.deps);
-    expect(w.statuses()).toEqual([["skipped", "daily_cap_reached"], ["skipped", "daily_cap_reached"]]);
-    const w2 = world({ properties: [property()], plan: { kind: "unlimited", source: "lifetime" } });
-    await drain(w2.deps);
-    expect(w2.statuses()).toEqual([["completed", null]]);
-    expect(w2.items[0].creditSource).toBe("unlimited");
-    expect(w2.consumeCredit).not.toHaveBeenCalled();
   });
 
   it("uses one attempt id per item (idempotent analysis)", async () => {

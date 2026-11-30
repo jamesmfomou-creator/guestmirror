@@ -32,8 +32,10 @@ export function reasonLabel(code: string | null | undefined, platformLabel?: str
   switch (code) {
     case "no_credit":
       return "Plus d'analyse disponible : aucun crédit n'a été utilisé.";
-    case "daily_cap_reached":
-      return "Limite quotidienne d'analyses groupées atteinte.";
+    case "already_running":
+      return "Déjà en cours d'analyse (dans un autre onglet ou une autre analyse groupée).";
+    case "interrupted":
+      return "Analyse interrompue (onglet fermé ou connexion perdue). Aucun crédit n'a été utilisé ; tu peux relancer.";
     case "platform_not_ready":
       return `L'analyse des annonces ${platformLabel ?? "de cette plateforme"} arrive bientôt.`;
     case "manual_import_required":

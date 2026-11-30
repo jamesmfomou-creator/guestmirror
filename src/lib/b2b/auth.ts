@@ -14,8 +14,8 @@ export type ProContext = { email: string; plan: ProPlan; access: ReportAccess };
 
 /**
  * The verified professional behind this request: a full session (emailed
- * code, not a checkout-scoped one) whose email has Conciergerie or
- * unlimited rights. Anything else gets a 401/403 and never learns whether
+ * code, not a checkout-scoped one) whose email has the Conciergerie offer
+ * (lib/b2b/quota.ts). Anything else gets a 401/403 and never learns whether
  * a given property or batch exists.
  */
 export async function requirePro(): Promise<{ ok: true; ctx: ProContext } | { ok: false; response: NextResponse }> {

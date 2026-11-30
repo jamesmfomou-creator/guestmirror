@@ -11,7 +11,7 @@ import { OFFERS, formatEur } from "@/lib/plans";
 
 // Professional dashboard (B2B v1): the properties of a conciergerie, their
 // last analysis and grouped analyses. Same login as "Mon espace" (emailed
-// code); reserved to Conciergerie and unlimited rights (lib/b2b/quota.ts).
+// code); reserved to the Conciergerie offer (lib/b2b/quota.ts).
 
 export const metadata: Metadata = {
   title: "Mes logements",

@@ -24,7 +24,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const parsed = imageSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: "Cette image n'est pas valide (PNG, JPEG ou WebP)." }, 400);
-  const path = await storeImage(`properties/${id}`, property.imagePaths.length, parsed.data.base64, parsed.data.mediaType);
+  let path: string;
+  try {
+    path = await storeImage(`properties/${id}`, property.imagePaths.length, parsed.data.base64, parsed.data.mediaType);
+  } catch (err) {
+    console.error(`[pro] image store failed property=${id}:`, err instanceof Error ? err.message : err);
+    return json({ error: "La photo n'a pas pu être enregistrée. Réessaie dans un instant.", code: "storage_unavailable" }, 503);
+  }
   const updated = await store.updateProperty(id, auth.ctx.email, { imagePaths: [...property.imagePaths, path] });
   if (!updated) return json({ error: "Logement introuvable." }, 404);
   return json({ property: await toPropertyView(updated, null, airbnbAutoFetchEnabled()) }, 201);

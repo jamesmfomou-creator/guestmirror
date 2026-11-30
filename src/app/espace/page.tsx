@@ -150,7 +150,7 @@ function OfferCard({ access }: { access: ReportAccess }) {
   );
 }
 
-/** B2B v1: shown to Conciergerie and unlimited rights only (lib/b2b/quota.ts). */
+/** B2B v1: shown to Conciergerie accounts only (lib/b2b/quota.ts). */
 function PortfolioCard() {
   return (
     <section className="card p-5 sm:p-6" aria-labelledby="logements">

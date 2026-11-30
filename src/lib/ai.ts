@@ -11,7 +11,8 @@ import { AnalysisInput, AnalysisResult } from "@/lib/types";
 import { DEMO_MODE } from "@/lib/env";
 import { DEMO_RESULT } from "@/lib/demo-data";
 import { BRAND_NAME } from "@/lib/brand";
-import { AIRBNB_TITLE_MAX_LENGTH, sanitizeAirbnbTitles, titleCharCount } from "@/lib/titles";
+import { AIRBNB_TITLE_MAX_LENGTH, sanitizeAirbnbTitles, sanitizeTitles, titleCharCount } from "@/lib/titles";
+import { PLATFORM_CRITERIA, platformSystemPrompt, type AnalysisPlatform } from "@/lib/platformCriteria";
 import { ABSENCE_GUARD_MODE, applyAbsenceGuard, coveragePromptBlock, screenshotCoverage, type PhotoCoverage } from "@/lib/photoCoverage";
 import { aiResultSchema, describeShapeIssues } from "@/lib/resultShape";
 import { describeMalformation, repairLeakedToolInput, type RepairResult } from "@/lib/aiRepair";
@@ -569,6 +570,23 @@ export interface AnalyzeListingParams {
   // Which photos the model receives (lib/photoCoverage.ts). Absent = treated
   // as screenshots of unknown completeness (compare, benchmark, old callers).
   photoCoverage?: PhotoCoverage | null;
+  // B2B only (lib/platformCriteria.ts). Absent or "airbnb" = the historical
+  // Airbnb request, byte for byte (every B2C caller).
+  platform?: AnalysisPlatform | null;
+  // Where extractedListingText comes from. Absent or "link" = read from the
+  // listing page (B2C wording); "manual" = typed by the owner (B2B import).
+  textSource?: "link" | "manual" | null;
+}
+
+/** The result schema with the platform's title limit (Airbnb: RESULT_SCHEMA itself). */
+function resultSchemaFor(platform: AnalysisPlatform, strict: boolean): unknown {
+  const base = strict ? STRICT_RESULT_SCHEMA : RESULT_SCHEMA;
+  if (platform === "airbnb") return base;
+  const max = PLATFORM_CRITERIA[platform].titleMaxLength;
+  const copy = JSON.parse(JSON.stringify(base));
+  const item = copy.properties.title_analysis.properties.suggested_titles.items;
+  if (!strict) item.maxLength = max;
+  return copy;
 }
 
 // Everything about the request that an experiment may vary. Production uses
@@ -601,9 +619,11 @@ export const PRODUCTION_REQUEST_OPTIONS: AnalysisRequestOptions = {
 };
 
 export function buildAnalysisRequest(
-  params: Pick<AnalyzeListingParams, "images" | "input" | "extractedListingText" | "photoCoverage">,
+  params: Pick<AnalyzeListingParams, "images" | "input" | "extractedListingText" | "photoCoverage" | "platform" | "textSource">,
   options: AnalysisRequestOptions = PRODUCTION_REQUEST_OPTIONS
 ): Anthropic.MessageCreateParamsNonStreaming {
+  const platform: AnalysisPlatform = params.platform ?? "airbnb";
+  const manualText = params.textSource === "manual";
   const contextLines = [
     params.input.listing_url ? `Lien de l'annonce : ${params.input.listing_url}` : null,
     params.input.city ? `Ville / destination : ${params.input.city}` : null,
@@ -611,10 +631,14 @@ export function buildAnalysisRequest(
     params.input.guest_capacity ? `Nombre de voyageurs : ${params.input.guest_capacity}` : null,
     params.input.nightly_price ? `Prix moyen par nuit : ${params.input.nightly_price}` : null,
     params.extractedListingText?.title
-      ? `Titre actuel de l'annonce (récupéré automatiquement depuis le lien) : ${params.extractedListingText.title}`
+      ? manualText
+        ? `Titre actuel de l'annonce (copié par le propriétaire depuis ${PLATFORM_CRITERIA[platform].label}) : ${params.extractedListingText.title}`
+        : `Titre actuel de l'annonce (récupéré automatiquement depuis le lien) : ${params.extractedListingText.title}`
       : null,
     params.extractedListingText?.description
-      ? `Description actuelle de l'annonce (récupérée automatiquement depuis le lien) : ${params.extractedListingText.description}`
+      ? manualText
+        ? `Description actuelle de l'annonce (copiée par le propriétaire depuis ${PLATFORM_CRITERIA[platform].label}) : ${params.extractedListingText.description}`
+        : `Description actuelle de l'annonce (récupérée automatiquement depuis le lien) : ${params.extractedListingText.description}`
       : null,
     // Structured, authoritative -- never a visual guess. See the FIABILITÉ
     // FACTUELLE rules above: these must be used in priority over any
@@ -648,12 +672,14 @@ export function buildAnalysisRequest(
   return {
     model: options.model,
     max_tokens: MAX_OUTPUT_TOKENS,
-    system: options.systemSuffix ? `${SYSTEM_PROMPT}\n\n${options.systemSuffix}` : SYSTEM_PROMPT,
+    system: options.systemSuffix
+      ? `${platformSystemPrompt(SYSTEM_PROMPT, platform)}\n\n${options.systemSuffix}`
+      : platformSystemPrompt(SYSTEM_PROMPT, platform),
     tools: [
       {
         name: ANALYSIS_TOOL_NAME,
         description: `Soumet le résultat structuré de l'analyse ${BRAND_NAME}.`,
-        input_schema: (options.strict ? STRICT_RESULT_SCHEMA : RESULT_SCHEMA) as Anthropic.Tool["input_schema"],
+        input_schema: resultSchemaFor(platform, options.strict) as Anthropic.Tool["input_schema"],
         ...(options.strict ? { strict: true } : {}),
       },
     ],
@@ -806,7 +832,10 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
     // an uncategorized "unknown" 500 well after a successful AI response.
     let cleanTitles: string[] = [];
     try {
-      cleanTitles = sanitizeAirbnbTitles(rawTitles);
+      cleanTitles =
+        params.platform && params.platform !== "airbnb"
+          ? sanitizeTitles(rawTitles, PLATFORM_CRITERIA[params.platform].titleMaxLength)
+          : sanitizeAirbnbTitles(rawTitles);
       console.log(
         `[ai] generated_title_length raw=${JSON.stringify(rawTitles.map((t) => (typeof t === "string" ? titleCharCount(t) : null)))} final=${JSON.stringify(cleanTitles.map(titleCharCount))} dropped=${rawTitles.length - cleanTitles.length}`
       );
@@ -817,6 +846,8 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
     return {
       result: {
         ...(input as AnalysisResult),
+        // Read by the report to show the platform's own limits and wording.
+        ...(params.platform && params.platform !== "airbnb" ? { listing_platform: params.platform } : {}),
         disclaimer: DISCLAIMER,
         title_analysis: {
           current_title: input.title_analysis?.current_title ?? "",

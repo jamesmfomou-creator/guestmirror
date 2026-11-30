@@ -33,20 +33,21 @@ export async function POST(req: NextRequest) {
   const counts = await store.activityCounts(email);
   const startable = startableAnalyses(plan, counts);
   if (startable <= 0) {
-    return json(
-      {
-        error: plan.kind === "conciergerie" ? "Tu n'as plus d'analyses disponibles pour le moment." : "Tu as atteint la limite quotidienne d'analyses groupées.",
-        code: plan.kind === "conciergerie" ? "no_credit" : "daily_cap_reached",
-      },
-      409
-    );
+    return json({ error: "Tu n'as plus d'analyses disponibles pour le moment.", code: "no_credit", notQueued }, 409);
   }
   // Never queue more than the credits can pay for: the rest stays unselected.
-  const queued = ready.slice(0, startable);
-  for (const id of ready.slice(startable)) notQueued.push({ propertyId: id, reason: plan.kind === "conciergerie" ? "no_credit" : "daily_cap_reached" });
+  const wanted = ready.slice(0, startable);
+  for (const id of ready.slice(startable)) notQueued.push({ propertyId: id, reason: "no_credit" });
 
-  const batch = await store.createBatch(email, queued);
-  await trackB2B("b2b_batch_created", email, { batch_id: batch.id, queued: queued.length, not_queued: notQueued.length, plan: plan.kind });
+  const batch = await store.createBatch(email, wanted);
+  const queuedIds = new Set(batch?.items.map((i) => i.propertyId) ?? []);
+  // Left out by the database: already queued or running in another batch
+  // (another tab, or a batch still in progress).
+  for (const id of wanted) if (!queuedIds.has(id)) notQueued.push({ propertyId: id, reason: "already_running" });
+  if (!batch) {
+    return json({ error: "Ces logements sont déjà en cours d'analyse.", code: "already_running", notQueued }, 409);
+  }
+  await trackB2B("b2b_batch_created", email, { batch_id: batch.id, queued: batch.items.length, not_queued: notQueued.length, plan: plan.kind });
   return json({ batch, notQueued }, 201);
 }
 

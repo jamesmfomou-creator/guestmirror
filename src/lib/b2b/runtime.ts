@@ -10,11 +10,12 @@ import { optimizeImages } from "@/lib/imageOptimize";
 import { buildUrlCoverage, screenshotCoverage } from "@/lib/photoCoverage";
 import { descriptionExcerpt } from "@/lib/listingMakeover";
 import { consumeAnalysisCredit } from "@/lib/access/accessStore";
-import { getAccessForEmail } from "@/lib/access/reportAccess";
+import { proPlanForOwner } from "./rights";
 import type { ListingContent } from "@/lib/listingContent";
 import { EMPTY_FACTS } from "@/lib/listingContent";
+import { analysisPlatformFor } from "@/lib/platformCriteria";
 import type { EngineDeps } from "./engine";
-import { proPlanFor } from "./quota";
+import { airbnbAutoFetchEnabled } from "@/lib/airbnbSwitch";
 import * as store from "./store";
 
 // The real dependencies of the B2B engine (server only). Each piece reuses
@@ -22,14 +23,8 @@ import * as store from "./store";
 
 const BUCKET = "listing-screenshots";
 
-/**
- * Switch for reading Airbnb pages automatically from their link (B2B
- * engine). AIRBNB_AUTO_FETCH_DISABLED=1 turns it off: Airbnb properties then
- * need a manual import. The B2C journey (api/analyze) is not wired to it yet.
- */
-export function airbnbAutoFetchEnabled(): boolean {
-  return process.env.AIRBNB_AUTO_FETCH_DISABLED !== "1";
-}
+/** Airbnb kill switch, shared with the B2C journey (lib/airbnbSwitch.ts). */
+export { airbnbAutoFetchEnabled } from "@/lib/airbnbSwitch";
 
 // 1x1 PNG: stands in for the listing photos in DEMO_MODE, where the analysis
 // is the fixed demo report and nothing is read from Airbnb (as in api/analyze).
@@ -113,8 +108,13 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
     nightly_price: content.facts.nightlyPrice,
   };
 
+  // The criteria grid of the platform (lib/platformCriteria.ts); the engine
+  // never sends a platform without one (PLATFORMS[..].analysisReady).
+  const platform = analysisPlatformFor(content.platform) ?? "airbnb";
+  const listingPlatform = platform === "airbnb" ? {} : { listing_platform: platform };
+
   if (DEMO_MODE) {
-    const record = await createAnalysis({ input, email: ownerEmail, images: DEMO_IMAGES, result: DEMO_RESULT, attemptId, userType: "concierge" });
+    const record = await createAnalysis({ input, email: ownerEmail, images: DEMO_IMAGES, result: { ...DEMO_RESULT, ...listingPlatform }, attemptId, userType: "concierge" });
     await trackB2B("b2b_analysis_completed", ownerEmail, { analysis_id: record.id, attempt_id: attemptId, demo: true, platform: content.platform, source: content.source });
     return { analysisId: record.id, score: record.overall_score };
   }
@@ -137,6 +137,8 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
     },
     attemptId,
     photoCoverage: coverage,
+    platform,
+    textSource: content.source === "link" ? "link" : "manual",
   });
   const tempId = randomUUID();
   const stored = await Promise.all(images.map((img, i) => storeImage(tempId, i, img.base64, img.mediaType)));
@@ -162,15 +164,15 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
   return { analysisId: record.id, score: record.overall_score };
 }
 
-/** Engine dependencies for one verified owner, inside a request (cookies). */
+/** Engine dependencies for one owner already verified by the caller (no cookie needed). */
 export function engineDepsFor(ownerEmail: string): EngineDeps {
   return {
     claimNextItem: store.claimNextItem,
+    reserveCredit: store.reserveCredit,
     getProperty: (id) => store.getProperty(id, ownerEmail),
     finishItem: store.finishItem,
     refreshBatchStatus: store.refreshBatchStatus,
-    plan: async () => proPlanFor(await getAccessForEmail(ownerEmail)),
-    activity: () => store.activityCounts(ownerEmail),
+    plan: () => proPlanForOwner(ownerEmail),
     airbnbAutoFetchEnabled,
     fetchAirbnb,
     loadImages,

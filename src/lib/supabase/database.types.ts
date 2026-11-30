@@ -445,6 +445,7 @@ export interface Database {
           started_at: string | null;
           finished_at: string | null;
           created_at: string;
+          credit_reserved_at: string | null;
         };
         Insert: {
           id?: string;
@@ -459,6 +460,7 @@ export interface Database {
           started_at?: string | null;
           finished_at?: string | null;
           created_at?: string;
+          credit_reserved_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["batch_items"]["Insert"]>;
         Relationships: [];
@@ -480,6 +482,19 @@ export interface Database {
       claim_next_batch_item: {
         Args: { p_batch_id: string; p_stale_after?: string };
         Returns: Database["public"]["Tables"]["batch_items"]["Row"][];
+      };
+      // supabase/migrations/0017_b2b_reliability.sql
+      claim_b2b_item: {
+        Args: { p_batch_id: string; p_max_running?: number; p_stale_after?: string };
+        Returns: { outcome: string; item: Database["public"]["Tables"]["batch_items"]["Row"] | null }[];
+      };
+      reserve_b2b_credit: {
+        Args: { p_item_id: string; p_grant_id: string; p_stale_after?: string };
+        Returns: string;
+      };
+      create_b2b_batch: {
+        Args: { p_owner: string; p_property_ids: string[] };
+        Returns: string | null;
       };
     };
   };

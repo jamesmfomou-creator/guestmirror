@@ -1,30 +1,38 @@
 import { contentGap, EMPTY_FACTS, normalizeContent, type ListingContent } from "@/lib/listingContent";
 import { PLATFORMS } from "@/lib/platforms";
 import type { ProPlan } from "./quota";
-import { startableAnalyses } from "./quota";
-import type { BatchItem, BatchItemStatus, CreditSource, Property } from "./types";
+import { B2B_LIMITS } from "./quota";
+import type { ClaimResult, ReserveOutcome } from "./store";
+import type { BatchItemStatus, CreditSource, Property } from "./types";
 
 // Grouped analysis engine (B2B v1), independent of where a listing comes
 // from and of what triggers it. One call = one property analysed (or
 // skipped): the trigger is a browser loop today (Vercel Hobby: no long
 // background job), a cron or queue later, without changing this file.
 //
-// Money rules, in order:
-//  1. an item is claimed atomically (never analysed twice by two workers);
-//  2. no AI call unless a credit (or the daily cap) is available right now;
-//  3. the analysis is idempotent per item (attempt id "b2b:<item id>");
-//  4. a credit is consumed only for a stored analysis, never for a failure;
-//  5. if the credit vanished meanwhile, the report stays locked ("locked")
+// Money rules, in order (the first three are enforced by the database,
+// migration 0017, whatever the number of tabs or workers):
+//  1. an item is claimed atomically, at most B2B_LIMITS.maxConcurrency at
+//     a time per account (never analysed twice by two workers);
+//  2. no AI call before one credit is reserved for this item under the
+//     grant lock; the reservation ends when the item leaves "running", so a
+//     failed or skipped item never holds a credit;
+//  3. a property is queued/running in one batch only;
+//  4. the analysis is idempotent per item (attempt id "b2b:<item id>"): a
+//     resumed item finds its stored analysis instead of a second AI call;
+//  5. a credit is consumed only for a stored analysis, never for a failure;
+//  6. if the credit vanished anyway (only a B2C unlock of the same account
+//     during the AI call can do that), the report stays locked ("locked")
 //     and can be unlocked later like any B2C report.
 
 export interface EngineDeps {
-  claimNextItem(batchId: string): Promise<BatchItem | null>;
+  claimNextItem(batchId: string, maxRunning: number): Promise<ClaimResult>;
+  reserveCredit(itemId: string, grantId: string): Promise<ReserveOutcome>;
   getProperty(id: string): Promise<Property | null>;
   finishItem(itemId: string, r: { status: BatchItemStatus; analysisId?: string | null; errorCode?: string | null; creditSource?: CreditSource | null }): Promise<void>;
   refreshBatchStatus(batchId: string): Promise<string>;
-  /** Current rights and activity, read fresh for each item. */
+  /** Current rights, read fresh for each item. */
   plan(): Promise<ProPlan | null>;
-  activity(): Promise<{ running: number; startedToday: number }>;
   airbnbAutoFetchEnabled(): boolean;
   /** Reads an Airbnb listing from its link (B2C extraction). */
   fetchAirbnb(url: string): Promise<{ ok: true; content: ListingContent } | { ok: false; errorCode: string }>;
@@ -38,6 +46,7 @@ export interface EngineDeps {
 
 export type StepResult =
   | { done: true; batchStatus: string }
+  | { done: false; busy: true }
   | { done: false; itemId: string; propertyId: string; status: BatchItemStatus; errorCode: string | null; analysisId: string | null };
 
 /** The content of a property from what it stores (manual import, or a manual fallback). */
@@ -89,13 +98,15 @@ export async function resolveContent(
 }
 
 export async function processNextItem(batchId: string, deps: EngineDeps): Promise<StepResult> {
-  // Credits first: when nothing can start, leave the queue untouched.
   const plan = await deps.plan();
   if (!plan) return { done: true, batchStatus: await deps.refreshBatchStatus(batchId) };
-  const before = await deps.activity();
 
-  const item = await deps.claimNextItem(batchId);
-  if (!item) return { done: true, batchStatus: await deps.refreshBatchStatus(batchId) };
+  const claim = await deps.claimNextItem(batchId, B2B_LIMITS.maxConcurrency);
+  if (claim.outcome !== "claimed") {
+    if (claim.outcome === "busy") return { done: false, busy: true };
+    return { done: true, batchStatus: await deps.refreshBatchStatus(batchId) };
+  }
+  const item = claim.item;
 
   const finish = async (status: BatchItemStatus, extra: { analysisId?: string | null; errorCode?: string | null; creditSource?: CreditSource | null } = {}) => {
     await deps.finishItem(item.id, { status, ...extra });
@@ -107,16 +118,10 @@ export async function processNextItem(batchId: string, deps: EngineDeps): Promis
       error_code: extra.errorCode ?? null,
       credit_source: extra.creditSource ?? null,
       analysis_id: extra.analysisId ?? null,
+      attempt: item.attempts,
     });
     return { done: false as const, itemId: item.id, propertyId: item.propertyId, status, errorCode: extra.errorCode ?? null, analysisId: extra.analysisId ?? null };
   };
-
-  // `before.running` counts this item only if it was already running (a
-  // reclaimed stale item); the others are running elsewhere.
-  const othersRunning = Math.max(0, before.running);
-  if (startableAnalyses(plan, { running: othersRunning, startedToday: before.startedToday }) <= 0) {
-    return finish("skipped", { errorCode: plan.kind === "conciergerie" ? "no_credit" : "daily_cap_reached" });
-  }
 
   const property = await deps.getProperty(item.propertyId);
   if (!property) return finish("skipped", { errorCode: "property_removed" });
@@ -129,6 +134,17 @@ export async function processNextItem(batchId: string, deps: EngineDeps): Promis
     content = resolved.content;
   } catch {
     return finish("failed", { errorCode: "content_unavailable" });
+  }
+
+  // No AI call without a reserved credit.
+  let reservation: ReserveOutcome;
+  try {
+    reservation = await deps.reserveCredit(item.id, plan.grantId);
+  } catch {
+    return finish("failed", { errorCode: "credit_error" });
+  }
+  if (reservation !== "reserved" && reservation !== "already") {
+    return finish("skipped", { errorCode: "no_credit" });
   }
 
   let analysisId: string;
@@ -144,8 +160,6 @@ export async function processNextItem(batchId: string, deps: EngineDeps): Promis
   } catch {
     // The report exists and is reachable from the batch item: tagging is a convenience.
   }
-
-  if (plan.kind === "unlimited") return finish("completed", { analysisId, creditSource: "unlimited" });
 
   try {
     const credit = await deps.consumeCredit(plan.grantId, analysisId);

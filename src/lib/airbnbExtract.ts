@@ -1,5 +1,6 @@
 import { MAX_IMAGE_BYTES } from "@/lib/validation";
 import { isAirbnbUrl } from "@/lib/airbnbUrl";
+import { airbnbAutoFetchEnabled } from "@/lib/airbnbSwitch";
 
 // Fetches the public Airbnb listing page and reads the same structured data
 // Airbnb itself publishes for search engines / link previews (schema.org
@@ -36,7 +37,7 @@ export type AirbnbExtractResult =
   | { ok: true; data: AirbnbListingData; durationMs: number }
   | {
       ok: false;
-      errorCode: "invalid_url" | "fetch_failed" | "parse_failed" | "no_images";
+      errorCode: "invalid_url" | "fetch_failed" | "parse_failed" | "no_images" | "auto_fetch_disabled";
       status?: number;
       durationMs: number;
     };
@@ -133,6 +134,10 @@ export async function extractAirbnbListing(rawUrl: string): Promise<AirbnbExtrac
 
   if (!isAirbnbUrl(rawUrl)) {
     return { ok: false, errorCode: "invalid_url", durationMs: Date.now() - startedAt };
+  }
+  // Kill switch (lib/airbnbSwitch.ts): off by default, nothing is fetched when on.
+  if (!airbnbAutoFetchEnabled()) {
+    return { ok: false, errorCode: "auto_fetch_disabled", durationMs: Date.now() - startedAt };
   }
 
   const controller = new AbortController();

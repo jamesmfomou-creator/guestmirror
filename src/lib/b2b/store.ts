@@ -200,23 +200,16 @@ export async function tagAnalysis(
 
 // ------------------------------------------------------------------- batches
 
-export async function createBatch(ownerEmail: string, propertyIds: string[]): Promise<BatchRun> {
-  const supabase = db();
-  const { data: run, error } = await supabase
-    .from("batch_runs")
-    .insert({ owner_email: ownerEmail, total: propertyIds.length })
-    .select("*")
-    .single();
-  if (error) throw new Error(`batch insert failed: ${error.message}`);
-  const { data: items, error: itemsError } = await supabase
-    .from("batch_items")
-    .insert(propertyIds.map((pid, i) => ({ batch_id: run.id, property_id: pid, position: i })))
-    .select("*");
-  if (itemsError) {
-    await supabase.from("batch_runs").delete().eq("id", run.id);
-    throw new Error(`batch items insert failed: ${itemsError.message}`);
-  }
-  return mapRun(run, items ?? []);
+/**
+ * Queues a grouped analysis (SQL create_b2b_batch): only this owner's
+ * properties, and never one already queued or running in another batch
+ * (two tabs cannot analyse the same property twice). null = nothing queued.
+ */
+export async function createBatch(ownerEmail: string, propertyIds: string[]): Promise<BatchRun | null> {
+  const { data, error } = await db().rpc("create_b2b_batch", { p_owner: ownerEmail, p_property_ids: propertyIds });
+  if (error) throw new Error(`batch create failed: ${error.message}`);
+  if (!data) return null;
+  return getBatch(String(data), ownerEmail);
 }
 
 function mapRun(r: Row, items: Row[]): BatchRun {
@@ -256,12 +249,28 @@ export async function listBatches(ownerEmail: string, limit = 5): Promise<BatchR
   return runs.map((r) => mapRun(r, (items ?? []).filter((i) => i.batch_id === r.id)));
 }
 
-/** Atomic claim (SQL function claim_next_batch_item). */
-export async function claimNextItem(batchId: string): Promise<BatchItem | null> {
-  const { data, error } = await db().rpc("claim_next_batch_item", { p_batch_id: batchId });
+export type ClaimResult = { outcome: "claimed"; item: BatchItem } | { outcome: "busy" | "empty" };
+
+/**
+ * Atomic claim (SQL claim_b2b_item): at most `maxRunning` items of the
+ * account run at once, whatever the number of tabs; a stale item is
+ * reclaimed once, then failed ("interrupted").
+ */
+export async function claimNextItem(batchId: string, maxRunning: number): Promise<ClaimResult> {
+  const { data, error } = await db().rpc("claim_b2b_item", { p_batch_id: batchId, p_max_running: maxRunning });
   if (error) throw new Error(`claim failed: ${error.message}`);
   const row = (data ?? [])[0];
-  return row ? mapItem(row) : null;
+  if (row?.outcome === "claimed" && row.item) return { outcome: "claimed", item: mapItem(row.item as unknown as Row) };
+  return { outcome: row?.outcome === "busy" ? "busy" : "empty" };
+}
+
+export type ReserveOutcome = "reserved" | "already" | "no_credit" | "no_grant" | "not_found" | "not_running";
+
+/** Reserves one credit for a running item before its AI call (SQL reserve_b2b_credit). */
+export async function reserveCredit(itemId: string, grantId: string): Promise<ReserveOutcome> {
+  const { data, error } = await db().rpc("reserve_b2b_credit", { p_item_id: itemId, p_grant_id: grantId });
+  if (error) throw new Error(`reserve failed: ${error.message}`);
+  return String(data) as ReserveOutcome;
 }
 
 export async function finishItem(
@@ -311,25 +320,21 @@ export async function cancelQueued(batchId: string, ownerEmail: string): Promise
   return (data ?? []).length;
 }
 
-/** Items running now and items started today, across the account's batches. */
-export async function activityCounts(ownerEmail: string): Promise<{ running: number; startedToday: number }> {
+/**
+ * Items of this account's unfinished grouped analyses that are running now, and
+ * those still waiting or running (each will need a credit).
+ */
+export async function activityCounts(ownerEmail: string): Promise<{ running: number; pending: number }> {
   const supabase = db();
-  const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  const { data: runs, error } = await supabase.from("batch_runs").select("id").eq("owner_email", ownerEmail).gte("created_at", since);
+  const { data: runs, error } = await supabase.from("batch_runs").select("id").eq("owner_email", ownerEmail).in("status", ["queued", "running"]);
   if (error) throw new Error(`activity read failed: ${error.message}`);
-  if (!runs?.length) return { running: 0, startedToday: 0 };
+  if (!runs?.length) return { running: 0, pending: 0 };
   const { data: items, error: e2 } = await supabase
     .from("batch_items")
-    .select("status, started_at")
-    .in("batch_id", runs.map((r) => r.id));
+    .select("status")
+    .in("batch_id", runs.map((r) => r.id))
+    .in("status", ["queued", "running"]);
   if (e2) throw new Error(`activity items failed: ${e2.message}`);
-  const dayStart = new Date();
-  dayStart.setUTCHours(0, 0, 0, 0);
-  let running = 0;
-  let startedToday = 0;
-  for (const i of items ?? []) {
-    if (i.status === "running") running++;
-    if (i.started_at && new Date(String(i.started_at)) >= dayStart && i.status !== "skipped" && i.status !== "canceled") startedToday++;
-  }
-  return { running, startedToday };
+  const running = (items ?? []).filter((i) => i.status === "running").length;
+  return { running, pending: (items ?? []).length };
 }

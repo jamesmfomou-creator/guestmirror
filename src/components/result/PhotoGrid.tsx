@@ -2,6 +2,7 @@ import { AnalysisResult } from "@/lib/types";
 import { BRAND_NAME } from "@/lib/brand";
 import { Section } from "./Section";
 import { scoreColor } from "@/lib/utils";
+import { reportPlatform } from "@/lib/platformCriteria";
 
 export function PhotoGrid({ result, images }: { result: AnalysisResult; images: string[] }) {
   if (images.length === 0) return null;
@@ -60,8 +61,8 @@ export function PhotoGrid({ result, images }: { result: AnalysisResult; images: 
           </div>
           <p className="mt-4 text-xs text-muted-2">
             Il s&apos;agit d&apos;une recommandation {BRAND_NAME} visant à rendre la présentation
-            plus claire et attractive — ce n&apos;est pas un ordre officiellement recommandé par
-            Airbnb.
+            plus claire et attractive — ce n&apos;est pas un ordre officiellement recommandé par{" "}
+            {reportPlatform(result.listing_platform).label}.
           </p>
         </div>
       )}
