@@ -1,0 +1,47 @@
+import type { BatchItemStatus } from "@/lib/b2b/types";
+
+// French wording of the B2B dashboard states. Plain, honest messages: what
+// happened and what the owner can do, never a technical code.
+
+export const ITEM_STATUS: Record<BatchItemStatus, string> = {
+  queued: "En attente",
+  running: "Analyse en cours…",
+  completed: "Terminé",
+  locked: "Terminé — rapport à débloquer",
+  failed: "Échec",
+  skipped: "Non analysé",
+  canceled: "Annulé",
+};
+
+export function reasonLabel(code: string | null | undefined, platformLabel?: string): string | null {
+  if (!code) return null;
+  switch (code) {
+    case "no_credit":
+      return "Plus d'analyse disponible : aucun crédit n'a été utilisé.";
+    case "daily_cap_reached":
+      return "Limite quotidienne d'analyses groupées atteinte.";
+    case "platform_not_ready":
+      return `L'analyse des annonces ${platformLabel ?? "de cette plateforme"} arrive bientôt.`;
+    case "manual_import_required":
+      return "Ajoute les photos de l'annonce (import manuel) pour l'analyser.";
+    case "extraction_failed":
+    case "invalid_url":
+    case "fetch_failed":
+    case "parse_failed":
+    case "no_images":
+    case "image_download_failed":
+      return "L'annonce n'a pas pu être lue automatiquement : ajoute ses photos (import manuel).";
+    case "property_removed":
+      return "Logement retiré de ton espace.";
+    case "credit_error":
+      return "Analyse faite, mais le crédit n'a pas pu être vérifié : débloque le rapport depuis sa page.";
+    default:
+      return "L'analyse n'a pas pu être réalisée. Aucun crédit n'a été utilisé ; tu peux relancer.";
+  }
+}
+
+export const READINESS: Record<"ready" | "platform_not_ready" | "manual_import_required", { label: string; tone: "ok" | "wait" | "todo" }> = {
+  ready: { label: "Prêt à analyser", tone: "ok" },
+  manual_import_required: { label: "Import manuel requis", tone: "todo" },
+  platform_not_ready: { label: "Bientôt disponible", tone: "wait" },
+};
