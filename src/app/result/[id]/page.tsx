@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { coverageNote } from "@/lib/photoCoverage";
 import { notFound } from "next/navigation";
 import { getAnalysis } from "@/lib/store";
@@ -65,6 +66,7 @@ export default async function ResultPage({
     checkout?: string;
     offer?: string;
     addon?: string;
+    from?: string;
   }>;
 }) {
   const { id } = await params;
@@ -153,6 +155,15 @@ export default async function ResultPage({
 
   return (
     <div className="px-5 pb-24 pt-12 sm:pt-16">
+      {/* B2B: opened from "Mes logements" (?from=logements, set by the
+          dashboard links only). Every other visit renders as before. */}
+      {sp.from === "logements" && (
+        <p className="mx-auto mb-6 max-w-3xl text-[14px] font-semibold" data-portfolio-back>
+          <Link href="/espace/logements" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2 text-foreground hover:border-foreground/30">
+            ← Retour à mes logements
+          </Link>
+        </p>
+      )}
       {unlocked && sp.unlocked === "1" && (
         // Client signal only, once per report and browser (a reopened
         // ?unlocked=1 URL used to count again). Confirmed payments are

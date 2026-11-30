@@ -43,7 +43,7 @@ export function LaunchDialog({
         <ul className="mt-3 max-h-48 space-y-1 overflow-auto text-[14px] text-muted">
           {properties.slice(0, n).map((p) => (
             <li key={p.id} className="truncate">
-              · {p.name} <span className="text-muted-2">({p.platformLabel})</span>
+              · {p.name} <span className="text-muted">({p.platformLabel})</span>
             </li>
           ))}
         </ul>
@@ -62,11 +62,11 @@ export function LaunchDialog({
           </div>
         </dl>
         {left > 0 && (
-          <p className="mt-3 text-[13.5px] text-score-mid">
+          <p className="mt-3 text-[13.5px] text-[#94531a]">
             {left} logement{left > 1 ? "s" : ""} de ta sélection ne ser{left > 1 ? "ont" : "a"} pas analysé{left > 1 ? "s" : ""} : il ne te reste que {startable} analyse{startable > 1 ? "s" : ""}.
           </p>
         )}
-        <p className="mt-3 text-[13px] leading-relaxed text-muted-2">
+        <p className="mt-3 text-[13px] leading-relaxed text-muted">
           Les analyses se font sur nos serveurs : tu pourras quitter la page dès le lancement. Une analyse qui échoue n&apos;est pas décomptée.
         </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -79,7 +79,7 @@ export function LaunchDialog({
               onConfirm();
               ref.current?.close();
             }}
-            className="btn-sheen rounded-full bg-accent px-6 py-2.5 text-[15px] font-semibold text-accent-foreground hover:bg-accent-hover"
+            className="btn-sheen rounded-full bg-[#b8522d] px-6 py-2.5 text-[15px] font-semibold text-white hover:bg-[#a3482a]"
           >
             Lancer l&apos;analyse
           </button>

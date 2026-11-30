@@ -57,6 +57,8 @@ export interface PropertyLastAnalysis {
   score: number;
   createdAt: string;
   unlocked: boolean;
+  /** First photo stored with that report (our bucket), for the thumbnail. */
+  imagePath: string | null;
 }
 
 export const FINAL_ITEM_STATUSES: readonly BatchItemStatus[] = ["completed", "locked", "failed", "skipped", "canceled"];

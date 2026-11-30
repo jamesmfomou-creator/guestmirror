@@ -1,4 +1,4 @@
-import { resolveImageUrls } from "@/lib/images";
+import { resolveImageUrl, resolveImageUrls } from "@/lib/images";
 import { PLATFORMS, type PlatformId } from "@/lib/platforms";
 import { airbnbAutoFetchEnabled } from "./runtime";
 import { B2B_LIMITS, startableAnalyses, type ProPlan } from "./quota";
@@ -26,6 +26,12 @@ export interface PropertyView {
   /** Can be analysed now, or why not. */
   readiness: "ready" | "platform_not_ready" | "manual_import_required";
   last: PropertyLastAnalysis | null;
+  /**
+   * Thumbnail: the owner's own imported photo, else the first photo stored
+   * with the last report (copied to our bucket when that report was made).
+   * Never a hotlink to the platform's servers; null -> placeholder.
+   */
+  thumbnail: string | null;
 }
 
 export interface PlanView {
@@ -60,6 +66,8 @@ export function readinessOf(p: Property, autoFetch: boolean): PropertyView["read
 
 export async function toPropertyView(p: Property, last: PropertyLastAnalysis | null, autoFetch: boolean): Promise<PropertyView> {
   const urls = p.imagePaths.length ? await resolveImageUrls(p.imagePaths) : [];
+  const reportPhoto = last?.imagePath && !/^https?:/i.test(last.imagePath) ? await resolveImageUrl(last.imagePath) : null;
+  const thumbnail = urls[0] || (reportPhoto && !/^https?:\/\/(?![^/]*supabase)/i.test(reportPhoto) ? reportPhoto : null);
   return {
     id: p.id,
     name: p.name,
@@ -76,6 +84,7 @@ export async function toPropertyView(p: Property, last: PropertyLastAnalysis | n
     nightlyPrice: p.nightlyPrice,
     readiness: readinessOf(p, autoFetch),
     last,
+    thumbnail,
   };
 }
 

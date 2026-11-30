@@ -76,14 +76,14 @@ export function BatchPanel({
                   <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${DOT[i.status]}`} />
                   <span className="truncate">{names[i.propertyId] ?? "Logement retiré"}</span>
                 </p>
-                <p className="ml-4 text-[12.5px] text-muted-2">
+                <p className="ml-4 text-[12.5px] text-muted">
                   {statusLine(i)}
                   {i.creditSource === "pack" ? " · analyse supplémentaire utilisée" : ""}
                   {reason ? ` · ${reason}` : ""}
                 </p>
               </div>
               {i.analysisId && (
-                <Link href={`/result/${i.analysisId}`} className="ml-4 shrink-0 text-[13.5px] font-semibold text-accent-hover underline-offset-4 hover:underline sm:ml-0">
+                <Link href={`/result/${i.analysisId}?from=logements`} className="ml-4 shrink-0 text-[13.5px] font-semibold text-[#a94e2b] underline-offset-4 hover:underline sm:ml-0">
                   {i.status === "completed" ? "Voir le rapport" : "Voir le diagnostic"}
                 </Link>
               )}
@@ -93,7 +93,7 @@ export function BatchPanel({
       </ul>
       {hasQueued && (
         <div className="mt-4">
-          <button type="button" onClick={onCancel} className="rounded-full border border-border px-4 py-2 text-[14px] font-medium text-foreground hover:border-score-low hover:text-score-low">
+          <button type="button" onClick={onCancel} className="rounded-full border border-border px-4 py-2 text-[14px] font-medium text-foreground hover:border-[#a83a3a] hover:text-[#a83a3a]">
             Annuler les analyses en attente
           </button>
         </div>
