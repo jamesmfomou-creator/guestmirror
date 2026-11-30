@@ -10,6 +10,8 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   if (!auth.ok) return auth.response;
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) return json({ error: "Analyse groupée introuvable." }, 404);
+  // Another account's batch is "not found", like every /api/pro route.
+  if (!(await store.getBatch(id, auth.ctx.email))) return json({ error: "Analyse groupée introuvable." }, 404);
   const canceled = await store.cancelQueued(id, auth.ctx.email);
   await trackB2B("b2b_batch_canceled", auth.ctx.email, { batch_id: id, canceled });
   return json({ canceled, batch: await store.getBatch(id, auth.ctx.email) });

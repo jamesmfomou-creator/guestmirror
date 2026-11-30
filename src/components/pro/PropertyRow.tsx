@@ -24,6 +24,7 @@ export function PropertyRow({
   onChange,
   onRemoved,
   disabled,
+  analysing = false,
 }: {
   property: PropertyView;
   selected: boolean;
@@ -31,6 +32,8 @@ export function PropertyRow({
   onChange: (p: PropertyView) => void;
   onRemoved: (id: string) => void;
   disabled: boolean;
+  /** Queued or running in a grouped analysis right now. */
+  analysing?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const r = READINESS[p.readiness];
@@ -61,7 +64,11 @@ export function PropertyRow({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="truncate text-[15.5px] font-semibold text-foreground">{p.name}</p>
             <span className="rounded-full border border-border px-2 py-0.5 text-[11.5px] font-medium text-muted">{p.platformLabel}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${TONE[r.tone]}`}>{r.label}</span>
+            {analysing ? (
+              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-semibold text-accent-hover">Analyse en cours</span>
+            ) : (
+              <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${TONE[r.tone]}`}>{r.label}</span>
+            )}
           </div>
           <p className="mt-1 text-[13px] text-muted-2">
             {p.source === "link" ? "Ajouté par lien" : "Import manuel"}

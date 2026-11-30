@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { processNextItem, type EngineDeps } from "./engine";
+import { processNextItem, retryDelayMs, type EngineDeps } from "./engine";
 import type { BatchItem, BatchItemStatus, Property } from "./types";
 import { batchStatusFrom } from "./types";
 import type { ProPlan } from "./quota";
@@ -56,6 +56,7 @@ function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: n
     attempts: 0,
     startedAt: null,
     finishedAt: null,
+    nextAttemptAt: null,
   }));
   const analyses = new Map<string, string>(); // attemptId -> analysisId
   const runAnalysis = vi.fn(async (_c, attemptId: string) => {
@@ -68,6 +69,7 @@ function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: n
   // Reservations as reserve_b2b_credit computes them: credits minus the
   // other running items holding one.
   const reserved = new Set<string>();
+  const requeued: string[] = [];
   const reserveCredit = vi.fn(async (itemId: string) => {
     const it = items.find((i) => i.id === itemId)!;
     if (it.status !== "running") return "not_running" as const;
@@ -86,6 +88,11 @@ function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: n
       return { outcome: "claimed" as const, item: { ...it } };
     },
     reserveCredit,
+    requeueItem: async (id, code) => {
+      const it = items.find((i) => i.id === id)!;
+      Object.assign(it, { status: "queued", errorCode: code });
+      requeued.push(code);
+    },
     getProperty: async (id) => opts.properties.find((p) => p.id === id) ?? null,
     finishItem: async (id, r) => {
       const it = items.find((i) => i.id === id)!;
@@ -105,7 +112,7 @@ function world(opts: { properties: Property[]; plan: ProPlan | null; credits?: n
     track: async () => {},
   };
   const statuses = () => items.map((i) => [i.status, i.errorCode] as [BatchItemStatus, string | null]);
-  return { deps, items, runAnalysis, consumeCredit, reserveCredit, statuses, credits: () => credits };
+  return { deps, items, runAnalysis, consumeCredit, reserveCredit, statuses, requeued, credits: () => credits };
 }
 
 async function drain(deps: EngineDeps) {
@@ -170,11 +177,29 @@ describe("processNextItem", () => {
     expect(w.runAnalysis).not.toHaveBeenCalled();
   });
 
-  it("consumes nothing when the analysis fails", async () => {
+  it("consumes nothing when the analysis fails (malformed answer: one more attempt, then final)", async () => {
     const w = world({ properties: [property()], plan: conciergerie(3), analysisFails: "ai_schema_mismatch" });
     expect(await drain(w.deps)).toBe("failed");
     expect(w.statuses()).toEqual([["failed", "ai_schema_mismatch"]]);
+    expect(w.runAnalysis).toHaveBeenCalledTimes(2);
+    expect(w.requeued).toEqual(["ai_schema_mismatch"]);
     expect(w.consumeCredit).not.toHaveBeenCalled();
+  });
+
+  it("retries a transient AI failure up to 3 attempts, then fails without credit", async () => {
+    const w = world({ properties: [property()], plan: conciergerie(3), analysisFails: "ai_overloaded" });
+    await drain(w.deps);
+    expect(w.runAnalysis).toHaveBeenCalledTimes(3);
+    expect(w.requeued).toEqual(["ai_overloaded", "ai_overloaded"]);
+    expect(w.statuses()).toEqual([["failed", "ai_overloaded"]]);
+    expect(w.consumeCredit).not.toHaveBeenCalled();
+  });
+
+  it("never retries a final failure (refusal, invalid request)", async () => {
+    const w = world({ properties: [property()], plan: conciergerie(3), analysisFails: "ai_refused" });
+    await drain(w.deps);
+    expect(w.runAnalysis).toHaveBeenCalledTimes(1);
+    expect(w.statuses()).toEqual([["failed", "ai_refused"]]);
   });
 
   it("skips platforms whose criteria are not ready, without AI", async () => {
@@ -210,10 +235,11 @@ describe("processNextItem", () => {
     expect(w.runAnalysis.mock.calls[0][1]).toBe("b2b:i0");
   });
 
-  it("stops without touching the queue when the visitor lost its rights", async () => {
-    const w = world({ properties: [property()], plan: null });
-    expect((await processNextItem("b1", w.deps)).done).toBe(true);
-    expect(w.items[0].status).toBe("queued");
+  it("skips every item, without AI, when the owner lost its rights while the batch waited", async () => {
+    const w = world({ properties: [property({ id: "p1" }), property({ id: "p2" })], plan: null });
+    await drain(w.deps);
+    expect(w.statuses()).toEqual([["skipped", "no_access"], ["skipped", "no_access"]]);
+    expect(w.runAnalysis).not.toHaveBeenCalled();
   });
 });
 
@@ -228,5 +254,16 @@ describe("batchStatusFrom", () => {
     [["canceled", "canceled"], "canceled"],
   ] as [BatchItemStatus[], string][])("%j -> %s", (s, expected) => {
     expect(batchStatusFrom(s.map((status) => ({ status })))).toBe(expected);
+  });
+});
+
+describe("retryDelayMs", () => {
+  it("backs off transient failures and stops at the last attempt", () => {
+    expect(retryDelayMs("ai_timeout", 1)).toBe(60_000);
+    expect(retryDelayMs("ai_timeout", 2)).toBe(300_000);
+    expect(retryDelayMs("ai_timeout", 3)).toBeNull();
+    expect(retryDelayMs("ai_schema_mismatch", 1)).toBe(60_000);
+    expect(retryDelayMs("ai_schema_mismatch", 2)).toBeNull();
+    expect(retryDelayMs("ai_auth_error", 1)).toBeNull();
   });
 });

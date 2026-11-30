@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { BatchRun } from "@/lib/b2b/types";
+import type { BatchItem, BatchRun } from "@/lib/b2b/types";
 import { ITEM_STATUS, formatDateTime, reasonLabel } from "./labels";
+
+// Progress of one grouped analysis. Analyses run on the server: the page may
+// be closed at any time; this panel only reflects the stored state.
 
 const DOT: Record<string, string> = {
   queued: "bg-muted-2/50",
@@ -14,25 +17,31 @@ const DOT: Record<string, string> = {
   canceled: "bg-muted-2/50",
 };
 
+/** Status line of an item: a delayed retry reads differently from a first wait. */
+function statusLine(i: BatchItem): string {
+  if (i.status === "queued" && i.errorCode) return "Nouvelle tentative dans quelques minutes";
+  return ITEM_STATUS[i.status];
+}
+
 export function BatchPanel({
   batch,
   names,
   platformLabels,
-  running,
-  onResume,
   onCancel,
 }: {
   batch: BatchRun;
   names: Record<string, string>;
   platformLabels: Record<string, string>;
-  running: boolean;
-  onResume: () => void;
   onCancel: () => void;
 }) {
   const done = batch.items.filter((i) => !["queued", "running"].includes(i.status)).length;
   const pending = batch.items.some((i) => i.status === "queued" || i.status === "running");
+  const hasQueued = batch.items.some((i) => i.status === "queued");
   const pct = Math.round((done / Math.max(1, batch.items.length)) * 100);
   const date = formatDateTime(batch.createdAt);
+  const left = batch.items.length - done;
+  // 2 analyses at a time per account, about 1 to 2 minutes each.
+  const minutes = Math.max(1, Math.ceil(left / 2) * 2);
 
   return (
     <section className="card mt-5 p-5 sm:p-6" aria-labelledby={`batch-${batch.id}`} data-batch={batch.id}>
@@ -48,15 +57,18 @@ export function BatchPanel({
         <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} />
       </div>
       {pending && (
-        <p className="mt-3 text-[13px] text-muted">
-          {running
-            ? "Analyse en cours, environ 1 à 2 minutes par logement. Garde cet onglet ouvert : les analyses s'arrêtent si tu le fermes et reprennent quand tu reviens."
-            : "Cette analyse groupée est en pause (onglet fermé)."}
-        </p>
+        <div className="mt-4 rounded-2xl bg-accent-soft px-4 py-3" data-background-notice>
+          <p className="text-[14.5px] font-semibold text-foreground">
+            Tes annonces sont en cours d&apos;analyse. Tu peux quitter cette page, tes résultats seront disponibles dans ton espace dès qu&apos;ils seront prêts.
+          </p>
+          <p className="mt-1 text-[13px] text-muted">
+            Encore environ {minutes} min pour {left} logement{left > 1 ? "s" : ""}. Les rapports apparaissent ici et dans « Mes logements » au fur et à mesure.
+          </p>
+        </div>
       )}
       <ul className="mt-3 divide-y divide-border">
         {batch.items.map((i) => {
-          const reason = i.status === "completed" ? null : reasonLabel(i.errorCode, platformLabels[i.propertyId]);
+          const reason = i.status === "completed" || i.status === "queued" ? null : reasonLabel(i.errorCode, platformLabels[i.propertyId]);
           return (
             <li key={i.id} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-batch-item={i.status}>
               <div className="min-w-0">
@@ -65,7 +77,7 @@ export function BatchPanel({
                   <span className="truncate">{names[i.propertyId] ?? "Logement retiré"}</span>
                 </p>
                 <p className="ml-4 text-[12.5px] text-muted-2">
-                  {ITEM_STATUS[i.status]}
+                  {statusLine(i)}
                   {i.creditSource === "pack" ? " · analyse supplémentaire utilisée" : ""}
                   {reason ? ` · ${reason}` : ""}
                 </p>
@@ -79,13 +91,8 @@ export function BatchPanel({
           );
         })}
       </ul>
-      {pending && (
-        <div className="mt-4 flex flex-wrap gap-3">
-          {!running && (
-            <button type="button" onClick={onResume} className="rounded-full bg-foreground px-4 py-2 text-[14px] font-semibold text-background">
-              Reprendre
-            </button>
-          )}
+      {hasQueued && (
+        <div className="mt-4">
           <button type="button" onClick={onCancel} className="rounded-full border border-border px-4 py-2 text-[14px] font-medium text-foreground hover:border-score-low hover:text-score-low">
             Annuler les analyses en attente
           </button>

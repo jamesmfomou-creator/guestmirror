@@ -446,6 +446,7 @@ export interface Database {
           finished_at: string | null;
           created_at: string;
           credit_reserved_at: string | null;
+          next_attempt_at: string | null;
         };
         Insert: {
           id?: string;
@@ -461,6 +462,7 @@ export interface Database {
           finished_at?: string | null;
           created_at?: string;
           credit_reserved_at?: string | null;
+          next_attempt_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["batch_items"]["Insert"]>;
         Relationships: [];
@@ -485,8 +487,13 @@ export interface Database {
       };
       // supabase/migrations/0017_b2b_reliability.sql
       claim_b2b_item: {
-        Args: { p_batch_id: string; p_max_running?: number; p_stale_after?: string };
+        Args: { p_batch_id: string; p_max_running?: number; p_stale_after?: string; p_max_attempts?: number };
         Returns: { outcome: string; item: Database["public"]["Tables"]["batch_items"]["Row"] | null }[];
+      };
+      // supabase/migrations/0018_b2b_background.sql
+      claim_any_b2b_item: {
+        Args: { p_max_per_account?: number; p_max_global?: number; p_daily_cap?: number; p_max_attempts?: number; p_stale_after?: string };
+        Returns: { outcome: string; item: Database["public"]["Tables"]["batch_items"]["Row"] | null; owner_email: string | null }[];
       };
       reserve_b2b_credit: {
         Args: { p_item_id: string; p_grant_id: string; p_stale_after?: string };

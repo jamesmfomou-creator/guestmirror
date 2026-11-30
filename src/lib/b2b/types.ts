@@ -37,6 +37,8 @@ export interface BatchItem {
   attempts: number;
   startedAt: string | null;
   finishedAt: string | null;
+  /** A delayed retry: queued again, not before this time. */
+  nextAttemptAt: string | null;
 }
 
 export interface BatchRun {

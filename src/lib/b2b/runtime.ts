@@ -114,6 +114,10 @@ export async function runAnalysis(content: ListingContent, attemptId: string, ow
   const listingPlatform = platform === "airbnb" ? {} : { listing_platform: platform };
 
   if (DEMO_MODE) {
+    // Local tests only: lets a demo analysis take a few seconds, as a real
+    // one does, to observe closing the browser or killing the server mid-run.
+    const delay = Number(process.env.B2B_DEMO_DELAY_MS);
+    if (delay > 0) await new Promise((r) => setTimeout(r, Math.min(delay, 60_000)));
     const record = await createAnalysis({ input, email: ownerEmail, images: DEMO_IMAGES, result: { ...DEMO_RESULT, ...listingPlatform }, attemptId, userType: "concierge" });
     await trackB2B("b2b_analysis_completed", ownerEmail, { analysis_id: record.id, attempt_id: attemptId, demo: true, platform: content.platform, source: content.source });
     return { analysisId: record.id, score: record.overall_score };
@@ -169,6 +173,7 @@ export function engineDepsFor(ownerEmail: string): EngineDeps {
   return {
     claimNextItem: store.claimNextItem,
     reserveCredit: store.reserveCredit,
+    requeueItem: store.requeueItem,
     getProperty: (id) => store.getProperty(id, ownerEmail),
     finishItem: store.finishItem,
     refreshBatchStatus: store.refreshBatchStatus,

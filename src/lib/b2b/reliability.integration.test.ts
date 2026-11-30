@@ -21,6 +21,7 @@ describe.skipIf(!enabled)("B2B reliability (TEST database)", () => {
     store: typeof import("./store");
     engine: typeof import("./engine");
     runtime: typeof import("./runtime");
+    worker: typeof import("./worker");
   };
   let m: Mods;
   const ts = Date.now();
@@ -33,6 +34,7 @@ describe.skipIf(!enabled)("B2B reliability (TEST database)", () => {
       store: await import("./store"),
       engine: await import("./engine"),
       runtime: await import("./runtime"),
+      worker: await import("./worker"),
     };
   });
 
@@ -163,18 +165,101 @@ describe.skipIf(!enabled)("B2B reliability (TEST database)", () => {
     await m.store.cancelQueued(again!.id, a.email);
   }, 60_000);
 
-  it("a failed AI call uses no credit and frees it for the next property", async () => {
+  it("a failed AI call uses no credit, frees it for the next property and is retried later", async () => {
     const a = await account("fail", 1);
     const ids = await properties(a.email, 2);
     const batch = await m.store.createBatch(a.email, ids);
     const { d } = deps(a.email, { failFor: new Set(["Titre 1"]) });
     await worker(batch!.id, d);
-    const rows = await items(batch!.id);
+    let rows = await items(batch!.id);
+    // Transient failure: queued again with a delay, credit used by the other property.
     expect(rows.map((r) => [r.status, r.error_code])).toEqual([
-      ["failed", "ai_timeout"],
+      ["queued", "ai_timeout"],
       ["completed", null],
     ]);
+    expect(new Date(rows[0].next_attempt_at!).getTime()).toBeGreaterThan(Date.now());
     expect(await usages(a.grantId)).toBe(1);
+    // Due now: retried, but no credit left -> skipped without AI (not "locked").
+    await m.db.from("batch_items").update({ next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq("id", rows[0].id);
+    const { d: d2, probe } = deps(a.email);
+    await worker(batch!.id, d2);
+    rows = await items(batch!.id);
+    expect(rows.map((r) => [r.status, r.error_code])).toEqual([
+      ["skipped", "no_credit"],
+      ["completed", null],
+    ]);
+    expect(probe.calls).toBe(0);
+  }, 60_000);
+
+  // ---- server worker (cron / after()), no browser involved ----
+
+  function serverWorker(probeDeps: (email: string) => ReturnType<typeof deps>["d"]) {
+    return m.worker.runWorker(Date.now() + 10 * 60_000, {
+      claimAny: m.store.claimAnyItem,
+      depsFor: probeDeps,
+      now: () => Date.now(),
+      log: () => {},
+    });
+  }
+
+  it("server worker: two overlapping cron runs finish a 20-property batch alone, 2 at a time, once each", async () => {
+    const a = await account("cron", 20);
+    const ids = await properties(a.email, 20);
+    const batch = await m.store.createBatch(a.email, ids);
+    expect(batch?.items).toHaveLength(20);
+    const shared = { now: 0, max: 0, calls: 0 };
+    const probed = (email: string) => {
+      const { d } = deps(email, { delayMs: 150 });
+      const run = d.runAnalysis;
+      return { ...d, runAnalysis: async (c: Parameters<typeof run>[0], id: string) => { shared.calls++; shared.now++; shared.max = Math.max(shared.max, shared.now); try { return await run(c, id); } finally { shared.now--; } } };
+    };
+    const [r1, r2] = await Promise.all([serverWorker(probed), serverWorker(probed)]);
+    const rows = await items(batch!.id);
+    expect(rows.every((r) => r.status === "completed")).toBe(true);
+    expect(r1.processed + r2.processed).toBeGreaterThanOrEqual(20);
+    expect(shared.calls).toBe(20);
+    expect(shared.max).toBeLessThanOrEqual(2); // per-account limit across both runs
+    expect(await usages(a.grantId)).toBe(20);
+    const { data: run } = await m.db.from("batch_runs").select("status").eq("id", batch!.id).single();
+    expect(run?.status).toBe("completed");
+  }, 180_000);
+
+  it("server worker: two accounts are served side by side (fairness), each within its own credits", async () => {
+    const big = await account("fair-big", 3);
+    const small = await account("fair-small", 2);
+    const bigBatch = await m.store.createBatch(big.email, await properties(big.email, 6));
+    const smallBatch = await m.store.createBatch(small.email, await properties(small.email, 2));
+    await serverWorker((email) => deps(email, { delayMs: 100 }).d);
+    const bigRows = await items(bigBatch!.id);
+    const smallRows = await items(smallBatch!.id);
+    expect(bigRows.filter((r) => r.status === "completed")).toHaveLength(3);
+    expect(bigRows.filter((r) => r.status === "skipped" && r.error_code === "no_credit")).toHaveLength(3);
+    expect(smallRows.every((r) => r.status === "completed")).toBe(true);
+    expect(await usages(big.grantId)).toBe(3);
+    expect(await usages(small.grantId)).toBe(2);
+  }, 180_000);
+
+  it("server worker: the platform daily cap stops claiming, items stay queued", async () => {
+    const a = await account("cap", 5);
+    const batch = await m.store.createBatch(a.email, await properties(a.email, 1));
+    const { count } = await m.db.from("batch_items").select("id", { count: "exact", head: true }).gte("started_at", new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString());
+    const r = await m.store.claimAnyItem({ maxPerAccount: 2, maxGlobal: 6, dailyCap: count ?? 0, maxAttempts: 3 });
+    expect(r.outcome).toBe("capped");
+    expect((await items(batch!.id))[0].status).toBe("queued");
+    await m.store.cancelQueued(batch!.id, a.email);
+  }, 60_000);
+
+  it("server worker: a canceled batch is never picked up", async () => {
+    const a = await account("cancel", 5);
+    const batch = await m.store.createBatch(a.email, await properties(a.email, 2));
+    await m.store.cancelQueued(batch!.id, a.email);
+    let calls = 0;
+    await serverWorker((email) => {
+      const { d } = deps(email);
+      return { ...d, runAnalysis: async (...args: Parameters<typeof d.runAnalysis>) => (calls++, d.runAnalysis(...args)) };
+    });
+    expect(calls).toBe(0);
+    expect((await items(batch!.id)).every((r) => r.status === "canceled")).toBe(true);
   }, 60_000);
 
   it("resumes an item interrupted after its analysis and credit: no second analysis, no second credit", async () => {
@@ -208,7 +293,7 @@ describe.skipIf(!enabled)("B2B reliability (TEST database)", () => {
     const [first] = await items(batch!.id);
     await m.db
       .from("batch_items")
-      .update({ status: "running", attempts: 2, credit_reserved_at: new Date().toISOString(), started_at: new Date(Date.now() - 10 * 60_000).toISOString() })
+      .update({ status: "running", attempts: 3, credit_reserved_at: new Date().toISOString(), started_at: new Date(Date.now() - 10 * 60_000).toISOString() })
       .eq("id", first.id);
     const { d } = deps(a.email, { delayMs: 10 });
     await worker(batch!.id, d);

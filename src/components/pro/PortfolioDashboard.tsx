@@ -14,13 +14,12 @@ import { CreditsPanel } from "./CreditsPanel";
 import { LaunchDialog } from "./LaunchDialog";
 import { scoreColor } from "@/lib/utils";
 
-// Professional dashboard (B2B v1). The grouped analysis runs from this tab:
-// up to `limits.maxConcurrency` workers each ask the server to process ONE
-// property (POST /api/pro/batches/:id/next) until the queue is empty. The
-// server decides everything that costs money (claim, credits, idempotency);
-// this loop only paces the calls and shows progress.
+// Professional dashboard (B2B v1). A grouped analysis is queued on the
+// server and processed there (Vercel Cron + after(), lib/b2b/worker.ts):
+// the owner may close the page or the computer. The page shows progress.
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Progress refresh while an analysis is pending (tab visible only). */
+const POLL_MS = 4000;
 
 /** Scores at a glance: average, listings to work on, never analysed. */
 function PortfolioOverview({ properties }: { properties: PropertyView[] }) {
@@ -110,11 +109,9 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
   const [confirming, setConfirming] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
-  const [runningBatch, setRunningBatch] = useState<string | null>(null);
-  // The batch started or resumed in this visit stays on screen once finished
-  // (its results and report links), until the next one.
+  // The batch started in this visit stays on screen once finished (its
+  // results and report links), until the next one.
   const [focusBatchId, setFocusBatchId] = useState<string | null>(null);
-  const stopRef = useRef(false);
 
   const names = useMemo(
     () => Object.fromEntries(data.properties.map((p) => [p.id, p.name])),
@@ -125,9 +122,6 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
       Object.fromEntries(data.properties.map((p) => [p.id, p.platformLabel])),
     [data.properties],
   );
-  const readyIds = data.properties
-    .filter((p) => p.readiness === "ready")
-    .map((p) => p.id);
 
   useEffect(() => {
     track("b2b_dashboard_viewed", {
@@ -135,9 +129,6 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
       plan: initial.plan.kind,
       startable: initial.plan.startable,
     });
-    return () => {
-      stopRef.current = true;
-    };
   }, [initial]);
 
   const refresh = useCallback(async () => {
@@ -156,62 +147,42 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
       ),
     }));
 
-  const runBatch = useCallback(
-    async (batch: BatchRun) => {
-      setRunningBatch(batch.id);
-      setFocusBatchId(batch.id);
-      stopRef.current = false;
-      const workers = Math.max(
-        1,
-        Math.min(
-          data.limits.maxConcurrency,
-          batch.items.filter((i) => i.status === "queued").length,
-        ),
-      );
-      let finished = false;
-      const worker = async (n: number) => {
-        await sleep(n * 1500); // stagger: never two claims at the same instant
-        while (!finished && !stopRef.current) {
-          try {
-            const res = await proFetch<{
-              step: { done: boolean };
-              batch: BatchRun | null;
-            }>(`/api/pro/batches/${batch.id}/next`, { method: "POST" });
-            if (res.batch) upsertBatch(res.batch);
-            if (res.step.done) finished = true;
-          } catch (err) {
-            if (err instanceof ProApiError && err.status === 429) {
-              await sleep(Number(err.body.retryAfterMs) || 5000);
-              continue;
-            }
-            if (
-              err instanceof ProApiError &&
-              (err.status === 401 || err.status === 403 || err.status === 404)
-            ) {
-              setNotice(err.message);
-              finished = true;
-              break;
-            }
-            await sleep(4000); // network hiccup: try again, the server never double-charges
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: workers }, (_, n) => worker(n)));
-      setRunningBatch(null);
-      if (!stopRef.current) {
-        track("b2b_batch_finished", { batch_id: batch.id });
-        await refresh();
-      }
-    },
-    [data.limits.maxConcurrency, refresh],
-  );
-
-  // A batch left unfinished (tab closed): offer to resume, never auto-start.
+  // Analyses run on the server (lib/b2b/worker.ts). This page only shows
+  // their progress: it reads the state every few seconds while something is
+  // pending and the tab is visible. Closing it changes nothing.
   const pendingBatch = data.batches.find((b) =>
     b.items.some((i) => i.status === "queued" || i.status === "running"),
   );
   const shownBatch =
     pendingBatch ?? data.batches.find((b) => b.id === focusBatchId);
+  const pendingId = pendingBatch?.id ?? null;
+  const inProgress = useMemo(
+    () =>
+      new Set(
+        data.batches.flatMap((b) =>
+          b.items
+            .filter((i) => i.status === "queued" || i.status === "running")
+            .map((i) => i.propertyId),
+        ),
+      ),
+    [data.batches],
+  );
+
+  // Selectable: ready, and not already queued or running.
+  const readyIds = data.properties
+    .filter((p) => p.readiness === "ready" && !inProgress.has(p.id))
+    .map((p) => p.id);
+
+  const wasPending = useRef<string | null>(null);
+  useEffect(() => {
+    if (wasPending.current && !pendingId) track("b2b_batch_finished", { batch_id: wasPending.current });
+    wasPending.current = pendingId;
+    if (!pendingId) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [pendingId, refresh]);
 
   async function startSelection() {
     const ids = [...selected];
@@ -236,12 +207,13 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
       }
       setSelected(new Set());
       upsertBatch(res.batch);
+      setFocusBatchId(res.batch.id);
       track("b2b_batch_started", {
         batch_id: res.batch.id,
         queued: res.batch.total,
         not_queued: res.notQueued.length,
       });
-      void runBatch(res.batch);
+      void refresh();
     } catch (err) {
       setNotice(
         err instanceof ProApiError
@@ -267,7 +239,6 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
     }
   }
 
-  const busy = runningBatch !== null;
   const selectedProps = data.properties.filter((p) => selected.has(p.id));
   const empty = data.properties.length === 0;
 
@@ -308,8 +279,6 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
           batch={shownBatch}
           names={names}
           platformLabels={platformLabels}
-          running={runningBatch === shownBatch.id}
-          onResume={() => void runBatch(shownBatch)}
           onCancel={() => void cancel(shownBatch.id)}
         />
       )}
@@ -338,7 +307,6 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
             <div className="mt-3 flex justify-end">
               <button
                 type="button"
-                disabled={busy}
                 onClick={() =>
                   setSelected((s) =>
                     s.size ===
@@ -361,7 +329,8 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
                 key={p.id}
                 property={p}
                 selected={selected.has(p.id)}
-                disabled={busy}
+                disabled={inProgress.has(p.id)}
+                analysing={inProgress.has(p.id)}
                 onToggle={(checked) =>
                   setSelected((s) => {
                     const next = new Set(s);
@@ -409,9 +378,7 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
                 batch={b}
                 names={names}
                 platformLabels={platformLabels}
-                running={false}
-                onResume={() => {}}
-                onCancel={() => {}}
+                onCancel={() => void cancel(b.id)}
               />
             ))}
         </details>
@@ -426,19 +393,17 @@ export function PortfolioDashboard({ initial }: { initial: PortfolioView }) {
             <p className="text-[14px] text-foreground">
               <strong>{selected.size}</strong> logement
               {selected.size > 1 ? "s" : ""} sélectionné
-              {selected.size > 1 ? "s" : ""}· {data.plan.startable} analyse
+              {selected.size > 1 ? "s" : ""} · {data.plan.startable} analyse
               {data.plan.startable > 1 ? "s" : ""} disponible
               {data.plan.startable > 1 ? "s" : ""}
             </p>
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              disabled={busy || data.plan.startable === 0}
+              disabled={data.plan.startable === 0}
               className="btn-sheen inline-flex items-center justify-center rounded-full bg-accent px-6 py-3 text-[15px] font-semibold text-accent-foreground transition-colors hover:bg-accent-hover disabled:opacity-60"
             >
-              {busy
-                ? "Analyse groupée en cours…"
-                : `Analyser la sélection (${selected.size})`}
+              {`Analyser la sélection (${selected.size})`}
             </button>
           </div>
         </div>

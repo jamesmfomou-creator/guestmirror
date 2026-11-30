@@ -3,12 +3,13 @@ import { PLATFORMS } from "@/lib/platforms";
 import type { ProPlan } from "./quota";
 import { B2B_LIMITS } from "./quota";
 import type { ClaimResult, ReserveOutcome } from "./store";
-import type { BatchItemStatus, CreditSource, Property } from "./types";
+import type { BatchItem, BatchItemStatus, CreditSource, Property } from "./types";
 
 // Grouped analysis engine (B2B v1), independent of where a listing comes
 // from and of what triggers it. One call = one property analysed (or
-// skipped): the trigger is a browser loop today (Vercel Hobby: no long
-// background job), a cron or queue later, without changing this file.
+// skipped, or queued again for a later attempt). The trigger is a server
+// worker (lib/b2b/worker.ts: Vercel Cron every minute + a start right after
+// the batch is created); nothing depends on the owner's browser.
 //
 // Money rules, in order (the first three are enforced by the database,
 // migration 0017, whatever the number of tabs or workers):
@@ -30,6 +31,8 @@ export interface EngineDeps {
   reserveCredit(itemId: string, grantId: string): Promise<ReserveOutcome>;
   getProperty(id: string): Promise<Property | null>;
   finishItem(itemId: string, r: { status: BatchItemStatus; analysisId?: string | null; errorCode?: string | null; creditSource?: CreditSource | null }): Promise<void>;
+  /** Back to the queue for a later attempt (ends the item's credit reservation). */
+  requeueItem(itemId: string, errorCode: string, delayMs: number): Promise<void>;
   refreshBatchStatus(batchId: string): Promise<string>;
   /** Current rights, read fresh for each item. */
   plan(): Promise<ProPlan | null>;
@@ -44,10 +47,8 @@ export interface EngineDeps {
   track(event: string, props: Record<string, unknown>): Promise<void>;
 }
 
-export type StepResult =
-  | { done: true; batchStatus: string }
-  | { done: false; busy: true }
-  | { done: false; itemId: string; propertyId: string; status: BatchItemStatus; errorCode: string | null; analysisId: string | null };
+export type ItemStep = { done: false; itemId: string; propertyId: string; status: BatchItemStatus; errorCode: string | null; analysisId: string | null };
+export type StepResult = { done: true; batchStatus: string } | { done: false; busy: true } | ItemStep;
 
 /** The content of a property from what it stores (manual import, or a manual fallback). */
 async function storedContent(p: Property, deps: EngineDeps): Promise<ListingContent> {
@@ -97,17 +98,35 @@ export async function resolveContent(
   return contentGap(c) ? { ok: false, errorCode: "manual_import_required" } : { ok: true, content: c };
 }
 
-export async function processNextItem(batchId: string, deps: EngineDeps): Promise<StepResult> {
-  const plan = await deps.plan();
-  if (!plan) return { done: true, batchStatus: await deps.refreshBatchStatus(batchId) };
+/**
+ * Attempts per item (claim counts them): transient failures (AI timeout or
+ * overload, network, storage) are retried up to MAX_ATTEMPTS; a malformed AI
+ * answer, already retried once inside analyzeListing, gets one more attempt
+ * only (each costs model calls); anything else is final at once.
+ */
+export const MAX_ATTEMPTS = 3;
+const TRANSIENT = new Set(["ai_timeout", "ai_rate_limited", "ai_overloaded", "ai_connection_error", "ai_error", "content_unavailable", "credit_error", "analysis_failed", "storage_unavailable"]);
+const MALFORMED = new Set(["ai_schema_mismatch", "ai_invalid_response", "ai_tool_missing", "ai_empty_response", "ai_truncated_response"]);
 
+/** Delay before the next attempt, or null when the failure is final. */
+export function retryDelayMs(code: string, attempts: number): number | null {
+  if (TRANSIENT.has(code) && attempts < MAX_ATTEMPTS) return attempts <= 1 ? 60_000 : 5 * 60_000;
+  if (MALFORMED.has(code) && attempts < 2) return 60_000;
+  return null;
+}
+
+export async function processNextItem(batchId: string, deps: EngineDeps): Promise<StepResult> {
   const claim = await deps.claimNextItem(batchId, B2B_LIMITS.maxConcurrency);
   if (claim.outcome !== "claimed") {
     if (claim.outcome === "busy") return { done: false, busy: true };
     return { done: true, batchStatus: await deps.refreshBatchStatus(batchId) };
   }
-  const item = claim.item;
+  return processClaimedItem(claim.item, deps);
+}
 
+/** One claimed ("running") item, to its end: completed, locked, skipped, failed, or queued again. */
+export async function processClaimedItem(item: BatchItem, deps: EngineDeps): Promise<ItemStep> {
+  const batchId = item.batchId;
   const finish = async (status: BatchItemStatus, extra: { analysisId?: string | null; errorCode?: string | null; creditSource?: CreditSource | null } = {}) => {
     await deps.finishItem(item.id, { status, ...extra });
     await deps.refreshBatchStatus(batchId);
@@ -122,6 +141,24 @@ export async function processNextItem(batchId: string, deps: EngineDeps): Promis
     });
     return { done: false as const, itemId: item.id, propertyId: item.propertyId, status, errorCode: extra.errorCode ?? null, analysisId: extra.analysisId ?? null };
   };
+  /** A failure: queued again later when worth it, final otherwise. */
+  const fail = async (errorCode: string) => {
+    const delay = retryDelayMs(errorCode, item.attempts);
+    if (delay === null) return finish("failed", { errorCode });
+    await deps.requeueItem(item.id, errorCode, delay);
+    await deps.track("b2b_item_retry_scheduled", { batch_id: batchId, batch_item_id: item.id, error_code: errorCode, attempt: item.attempts, delay_ms: delay });
+    return { done: false as const, itemId: item.id, propertyId: item.propertyId, status: "queued" as const, errorCode, analysisId: null };
+  };
+
+  // Rights are read fresh for every item: a subscription that ended while
+  // the batch waited gets no AI call.
+  let plan: ProPlan | null;
+  try {
+    plan = await deps.plan();
+  } catch {
+    return fail("credit_error");
+  }
+  if (!plan) return finish("skipped", { errorCode: "no_access" });
 
   const property = await deps.getProperty(item.propertyId);
   if (!property) return finish("skipped", { errorCode: "property_removed" });
@@ -130,10 +167,10 @@ export async function processNextItem(batchId: string, deps: EngineDeps): Promis
   let content: ListingContent;
   try {
     const resolved = await resolveContent(property, deps);
-    if (!resolved.ok) return finish(resolved.errorCode === "extraction_failed" ? "failed" : "skipped", { errorCode: resolved.errorCode });
+    if (!resolved.ok) return resolved.errorCode === "extraction_failed" ? finish("failed", { errorCode: resolved.errorCode }) : finish("skipped", { errorCode: resolved.errorCode });
     content = resolved.content;
   } catch {
-    return finish("failed", { errorCode: "content_unavailable" });
+    return fail("content_unavailable");
   }
 
   // No AI call without a reserved credit.
@@ -141,7 +178,7 @@ export async function processNextItem(batchId: string, deps: EngineDeps): Promis
   try {
     reservation = await deps.reserveCredit(item.id, plan.grantId);
   } catch {
-    return finish("failed", { errorCode: "credit_error" });
+    return fail("credit_error");
   }
   if (reservation !== "reserved" && reservation !== "already") {
     return finish("skipped", { errorCode: "no_credit" });
@@ -152,7 +189,7 @@ export async function processNextItem(batchId: string, deps: EngineDeps): Promis
     ({ analysisId } = await deps.runAnalysis(content, `b2b:${item.id}`));
   } catch (err) {
     const code = (err as { code?: unknown })?.code;
-    return finish("failed", { errorCode: typeof code === "string" ? code.slice(0, 60) : "analysis_failed" });
+    return fail(typeof code === "string" ? code.slice(0, 60) : "analysis_failed");
   }
 
   try {

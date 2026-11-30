@@ -59,6 +59,7 @@ function mapItem(r: Row): BatchItem {
     attempts: Number(r.attempts ?? 0),
     startedAt: str(r.started_at),
     finishedAt: str(r.finished_at),
+    nextAttemptAt: str(r.next_attempt_at),
   };
 }
 
@@ -264,6 +265,38 @@ export async function claimNextItem(batchId: string, maxRunning: number): Promis
   return { outcome: row?.outcome === "busy" ? "busy" : "empty" };
 }
 
+export type AnyClaimResult = { outcome: "claimed"; item: BatchItem; ownerEmail: string } | { outcome: "busy" | "empty" | "capped" };
+
+/**
+ * What a server worker calls (SQL claim_any_b2b_item): the next item of any
+ * account, oldest batch first, within the per-account, global and daily
+ * limits (lib/b2b/worker.ts).
+ */
+export async function claimAnyItem(limits: { maxPerAccount: number; maxGlobal: number; dailyCap: number; maxAttempts: number }): Promise<AnyClaimResult> {
+  const { data, error } = await db().rpc("claim_any_b2b_item", {
+    p_max_per_account: limits.maxPerAccount,
+    p_max_global: limits.maxGlobal,
+    p_daily_cap: limits.dailyCap,
+    p_max_attempts: limits.maxAttempts,
+  });
+  if (error) throw new Error(`claim any failed: ${error.message}`);
+  const row = (data ?? [])[0];
+  if (row?.outcome === "claimed" && row.item && row.owner_email) {
+    return { outcome: "claimed", item: mapItem(row.item as unknown as Row), ownerEmail: row.owner_email };
+  }
+  return { outcome: row?.outcome === "busy" ? "busy" : row?.outcome === "capped" ? "capped" : "empty" };
+}
+
+/** A failed attempt that may succeed later: back to the queue after a delay (its credit reservation ends). */
+export async function requeueItem(itemId: string, errorCode: string, delayMs: number): Promise<void> {
+  const { error } = await db()
+    .from("batch_items")
+    .update({ status: "queued", error_code: errorCode, credit_reserved_at: null, next_attempt_at: new Date(Date.now() + delayMs).toISOString() })
+    .eq("id", itemId)
+    .eq("status", "running");
+  if (error) throw new Error(`item requeue failed: ${error.message}`);
+}
+
 export type ReserveOutcome = "reserved" | "already" | "no_credit" | "no_grant" | "not_found" | "not_running";
 
 /** Reserves one credit for a running item before its AI call (SQL reserve_b2b_credit). */
@@ -303,6 +336,17 @@ export async function refreshBatchStatus(batchId: string): Promise<BatchRun["sta
     .update({ status, ...(final ? { finished_at: new Date().toISOString() } : {}) })
     .eq("id", batchId);
   return status;
+}
+
+/** Grouped analyses created by this owner in the last `windowMs`. */
+export async function countRecentBatches(ownerEmail: string, windowMs: number): Promise<number> {
+  const { count, error } = await db()
+    .from("batch_runs")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_email", ownerEmail)
+    .gte("created_at", new Date(Date.now() - windowMs).toISOString());
+  if (error) throw new Error(`batch count failed: ${error.message}`);
+  return count ?? 0;
 }
 
 /** Cancels the items not started yet. */

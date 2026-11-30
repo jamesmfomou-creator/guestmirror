@@ -67,7 +67,7 @@ export function LaunchDialog({
           </p>
         )}
         <p className="mt-3 text-[13px] leading-relaxed text-muted-2">
-          Une analyse qui échoue n&apos;est pas décomptée. Garde cet onglet ouvert pendant l&apos;analyse ; si tu le fermes, tu pourras la reprendre.
+          Les analyses se font sur nos serveurs : tu pourras quitter la page dès le lancement. Une analyse qui échoue n&apos;est pas décomptée.
         </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={() => ref.current?.close()} className="rounded-full px-4 py-2.5 text-[14.5px] font-medium text-muted hover:text-foreground">
