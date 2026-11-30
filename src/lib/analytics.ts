@@ -4,7 +4,7 @@ import { getAbVariant } from "@/lib/ab";
 import { getPaywallVariant } from "@/lib/paywallExperiment";
 import { getLoaderVariant } from "@/lib/loaderExperiment";
 import { getOnboardingVariant } from "@/lib/onboardingExperiment";
-import { JOURNEY_VERSION, RESULT_VERSION } from "@/lib/resultVersion";
+import { JOURNEY_VERSION, OFFER_CARD_VERSION, RESULT_VERSION } from "@/lib/resultVersion";
 import { PRICING_VERSION } from "@/lib/plans";
 
 /**
@@ -277,6 +277,8 @@ export function track(event: AnalyticsEvent, props?: Props) {
     result_version: RESULT_VERSION,
     // Journey version (onboarding + loader + free result framing).
     journey_version: JOURNEY_VERSION,
+    // 7,90 € offer card presentation (lib/resultVersion.ts).
+    offer_card_version: OFFER_CARD_VERSION,
     // Fixed experiment configuration (lib/experimentFreeze.ts), if any.
     experiment_config: EXPERIMENT_FREEZE.active ? EXPERIMENT_FREEZE.id : undefined,
   };

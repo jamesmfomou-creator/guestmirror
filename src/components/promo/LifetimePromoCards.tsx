@@ -3,6 +3,7 @@
 import { ReactNode } from "react";
 import { PricingCards } from "@/components/pricing/PricingCards";
 import { FUTURE_LIFETIME_PRICE_LABEL } from "@/lib/blackFriday";
+import { OFFERS, formatEur } from "@/lib/plans";
 import { parseRemainingKey, useBlackFridayActive, useRemainingKey } from "./useBlackFriday";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -47,6 +48,19 @@ function LifetimePromo() {
 }
 
 /**
+ * Marketing pages (landing, /pricing): the 7,90 € card's button starts the
+ * FREE analysis, so the line under it says what the price is for.
+ */
+function MarketingOneTimeNote() {
+  return (
+    <>
+      <p>Diagnostic gratuit · {formatEur(OFFERS.one_time.amountEur)} pour l&apos;annonce optimisée</p>
+      <p className="mt-1">Paiement unique · Sans abonnement</p>
+    </>
+  );
+}
+
+/**
  * The marketing offers (landing, /pricing) with the Black Friday treatment on
  * "Accès à vie" while the campaign runs: highlighted card, 🔥 badge, future
  * price announced (never crossed out), countdown. Outside the campaign:
@@ -74,6 +88,7 @@ export function LifetimePromoCards({
       conciergerieAction={active && campaignConciergerieAction ? campaignConciergerieAction : conciergerieAction}
       lifetimeAction={active && campaignLifetimeAction ? campaignLifetimeAction : lifetimeAction}
       lifetimePromo={active ? { badge: "🔥 BLACK FRIDAY", content: <LifetimePromo /> } : undefined}
+      oneTimeNote={<MarketingOneTimeNote />}
     />
   );
 }

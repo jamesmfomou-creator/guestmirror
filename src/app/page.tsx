@@ -232,7 +232,7 @@ export default async function LandingPage() {
                 className="mt-6 w-full whitespace-normal text-[15px] sm:text-base"
                 ctaLocation="pricing_one_time"
               >
-                Analyser mon annonce
+                Analyser mon annonce gratuitement
               </CtaTrackedButton>
             }
             conciergerieAction={

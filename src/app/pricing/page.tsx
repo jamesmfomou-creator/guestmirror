@@ -23,7 +23,7 @@ export default function PricingPage() {
         <LifetimePromoCards
           oneTimeAction={
             <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="mt-6 w-full" ctaLocation="pricing_page_one_time">
-              Analyser mon annonce
+              Analyser mon annonce gratuitement
             </CtaTrackedButton>
           }
           conciergerieAction={
