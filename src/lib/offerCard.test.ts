@@ -15,7 +15,7 @@ describe("buildOneTimeOfferLines", () => {
       `${titles} titres optimisés prêts à copier`,
       "Ta description entièrement réécrite",
       "Conseils pour ta photo de couverture",
-      `${photos} photos analysées et réorganisées`,
+      `${photos} photos analysées avec un ordre recommandé`,
       `${corrections} corrections personnalisées à appliquer`,
     ]);
   });
@@ -56,7 +56,7 @@ describe("buildOneTimeOfferLines", () => {
   });
 
   it("counts only photos the report can show", () => {
-    expect(buildOneTimeOfferLines(base, 3)).toContain("3 photos analysées et réorganisées");
+    expect(buildOneTimeOfferLines(base, 3)).toContain("3 photos analysées avec un ordre recommandé");
     expect(buildOneTimeOfferLines(base, 0).some((l) => l.includes("photo analysée") || l.includes("photos analysées"))).toBe(false);
   });
 

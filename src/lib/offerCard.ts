@@ -55,7 +55,7 @@ export function buildOneTimeOfferLines(result: AnalysisResult, imageCount?: numb
   if (preview.hasImprovedDescription) lines.push("Ta description entièrement réécrite");
   if (hasCoverAdvice(result)) lines.push("Conseils pour ta photo de couverture");
   if (photoCount > 1) {
-    lines.push(`${photoCount} photos analysées${preview.hasPhotoOrder ? " et réorganisées" : ""}`);
+    lines.push(`${photoCount} photos analysées${preview.hasPhotoOrder ? " avec un ordre recommandé" : ""}`);
   } else if (photoCount === 1) {
     lines.push("1 photo analysée");
   }
