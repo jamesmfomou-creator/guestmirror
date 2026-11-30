@@ -29,3 +29,18 @@ export const RESULT_VERSION = "reveal_v1";
  * attribute them through analysis_id to the analysis' own events.
  */
 export const JOURNEY_VERSION = "goal_value_v1";
+
+/**
+ * Presentation of the 7,90 € offer card (lib/pricing.ts ONE_TIME_PLAN,
+ * lib/offerCard.ts), attached to every analytics event:
+ *   (none)        before this version: "Analyse unique", generic list,
+ *                 paywall button "Débloquer mon rapport — 7,90 €".
+ *   one_time_v2   "Ton annonce optimisée": deliverables instead of the
+ *                 diagnostic; on the paywall the report's real counts and
+ *                 "Obtenir mon annonce optimisée"; on marketing pages
+ *                 "Analyser mon annonce gratuitement". For everyone, no
+ *                 experiment: compare periods by this key. payment_completed
+ *                 (Stripe webhook) does not carry it: attribute payments
+ *                 through analysis_id to the analysis' offers_viewed event.
+ */
+export const OFFER_CARD_VERSION = "one_time_v2";

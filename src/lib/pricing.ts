@@ -2,6 +2,7 @@
 // amounts and Stripe prices). Every feature listed here must exist in the
 // product: no fake urgency, no crossed-out prices, no counters.
 
+import type { ReactNode } from "react";
 import { OFFERS, formatEur, type OfferId } from "@/lib/plans";
 
 export interface PlanContent {
@@ -14,23 +15,31 @@ export interface PlanContent {
   keyLine?: string;
   features: string[];
   badge?: string;
-  note: string;
+  note: ReactNode;
 }
 
+// Offer card one_time_v2 (lib/resultVersion.ts OFFER_CARD_VERSION): sells the
+// optimised listing (what the paid report lets the host change), not the
+// diagnostic the free result already shows. Each line maps to a paid section:
+// TitleSection (titles + copy buttons), DescriptionSection (rewritten
+// description + copy), CoverPhotoImpact ("Comment l'améliorer"), PhotoGrid
+// ("Ordre recommandé"), StrengthsWeaknesses / FullPriorities / ActionPlan.
+// On the paywall these lines are replaced by the report's real counts
+// (lib/offerCard.ts). The Stripe product keeps its name (OFFERS.one_time).
 export const ONE_TIME_PLAN: PlanContent = {
   id: "one_time",
-  name: OFFERS.one_time.name,
-  description: "Pour découvrir ce qui freine ton annonce.",
+  name: "Ton annonce optimisée",
+  description: "Rends ton annonce plus attractive sans forcément baisser tes prix.",
   priceLabel: formatEur(OFFERS.one_time.amountEur),
-  keyLine: "1 rapport complet",
+  keyLine: "1 annonce à optimiser",
   features: [
-    "Score sur 100 et diagnostic détaillé",
-    "Analyse des photos, du titre et de la description",
-    "Points de friction identifiés",
-    "Recommandations personnalisées",
-    "Plan d'amélioration priorisé",
+    "Titres optimisés prêts à copier",
+    "Description entièrement réécrite",
+    "Conseils pour ta photo de couverture",
+    "Ordre recommandé de tes photos",
+    "Corrections personnalisées étape par étape",
   ],
-  note: "Paiement unique",
+  note: "Paiement unique · Sans abonnement",
 };
 
 export const CONCIERGERIE_PLAN: PlanContent = {

@@ -57,17 +57,29 @@ export function PricingCard({
       </p>
       {plan.keyLine && <p className="mt-2 text-sm font-semibold text-accent-hover">{plan.keyLine}</p>}
       {promo}
-      <ul className="mx-auto mt-5 max-w-[220px] space-y-2.5 text-left">
-        {plan.features.map((f) => (
-          <li key={f} className="flex items-start gap-3 text-sm text-foreground">
-            <Check size={16} className="mt-0.5 shrink-0 text-score-high" />
-            {f}
-          </li>
-        ))}
+      <ul className="mx-auto mt-5 max-w-[16rem] space-y-2.5 text-left">
+        {plan.features.map((f) => {
+          // A real count from the report (paywall, lib/offerCard.ts) reads first.
+          const count = /^(\d+) (.+)$/.exec(f);
+          return (
+            <li key={f} className="flex items-start gap-3 text-sm text-foreground">
+              <Check size={16} className="mt-0.5 shrink-0 text-score-high" />
+              <span>
+                {count ? (
+                  <>
+                    <strong className="font-semibold">{count[1]}</strong> {count[2]}
+                  </>
+                ) : (
+                  f
+                )}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       <div className="mt-auto">
         {action}
-        <p className="mt-3 text-xs text-muted-2">{plan.note}</p>
+        <div className="mt-3 text-balance text-xs text-muted-2">{plan.note}</div>
       </div>
       {extraNote}
     </div>
