@@ -55,11 +55,15 @@ export interface MaskedItem {
   section: string;
   title: string;
   reason: string;
+  /** The whole masked text, kept for review (the report no longer shows it as advice). */
+  text?: string;
 }
 
 export interface ProChecks {
   version: 2;
   droppedTitles: number;
+  /** The titles dropped for being out of bounds, with their length (diagnosis only). */
+  droppedTitleList?: { title: string; length: number }[];
   droppedIssues: number;
   description: DescriptionReview;
   /** True when the automatic checks found nothing to review (never a guarantee of exactness). */
@@ -240,6 +244,7 @@ const ELEMENTS: [string, string][] = [
   ["escalier", "escaliers?"],
   ["table", "table"],
 ];
+const QUALIFIER = /(avec |aux |a deux |dans son ensemble|d'ensemble|en entier|entiere?|complete?|principale|secondaire|autres?\b|deuxieme|troisieme|seconde|lits? simples?|lits? doubles?|toutes? les|chaque|elle-meme|lui-meme)/;
 // "n'apparaît qu'en photo n°2" / "ne montre que" say where it IS: not an absence.
 const ABSENT = /n'appara(i|î)(t|ssent)(?!\s+qu)|ne (montre|montrent|voit|vois|figure|figurent)(?!\s+qu)|aucune? (des )?(\d+ )?(photos?|images?)|absente?s? des (photos|images)|pas visibles?|\bni\b[^.]{0,60}\bni\b/;
 
@@ -266,6 +271,9 @@ export function findContradictions(result: Partial<AnalysisResult>): { field: st
       for (const [element, pat] of ELEMENTS) {
         const re = wordRe(`(${pat})`);
         if (!re.test(s)) continue;
+        // "la chambre avec deux lits simples", "le séjour dans son ensemble": a precise
+        // room or view that may well be missing even if another one is shown.
+        if (new RegExp(`(${pat})[^.]{0,30}${QUALIFIER.source}`).test(s)) continue;
         const shown = photos.find((p) => re.test(p.text));
         if (shown && !out.some((o) => o.field === field && o.element === element)) out.push({ field, element, photo: shown.index });
       }
@@ -345,19 +353,19 @@ export function applyProQuality<T extends Partial<AnalysisResult>>(result: T, so
   const top = (result.top_priorities ?? []).filter((p, i) => {
     const c = contradicted(`top_priorities[${i}]`);
     const redundant = isRedundantPhoto1First(`${p.title}. ${p.current_issue}. ${p.recommended_change}`);
-    if (c || redundant) masked.push({ section: "top_priorities", title: p.title, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées" });
+    if (c || redundant) masked.push({ section: "top_priorities", title: p.title, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: `${p.current_issue} ${p.recommended_change}` });
     return !c && !redundant;
   }).map((p, i) => ({ ...p, rank: i + 1 }));
   const weaknesses = (result.weaknesses ?? []).filter((w, i) => {
     const c = contradicted(`weaknesses[${i}]`);
     const redundant = isRedundantPhoto1First(`${w.explanation}. ${w.recommendation}`);
-    if (c || redundant) masked.push({ section: "weaknesses", title: w.title, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées" });
+    if (c || redundant) masked.push({ section: "weaknesses", title: w.title, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: `${w.explanation} ${w.recommendation}` });
     return !c && !redundant;
   });
   const actions = (result.action_plan ?? []).filter((a, i) => {
     const c = contradicted(`action_plan[${i}]`);
     const redundant = isRedundantPhoto1First(a);
-    if (c || redundant) masked.push({ section: "action_plan", title: a.length > 90 ? `${a.slice(0, 87)}…` : a, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées" });
+    if (c || redundant) masked.push({ section: "action_plan", title: a.length > 90 ? `${a.slice(0, 87)}…` : a, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: a });
     return !c && !redundant;
   });
   for (const field of ["summary", "first_hesitation"]) {
@@ -373,6 +381,7 @@ export function applyProQuality<T extends Partial<AnalysisResult>>(result: T, so
   const checks: ProChecks = {
     version: 2,
     droppedTitles: titles.dropped,
+    droppedTitleList: (ta?.suggested_titles ?? []).filter((t): t is string => typeof t === "string" && !titles.titles.includes(t.replace(/\s+/g, " ").trim())).map((t) => ({ title: t, length: titleCharCount(t) })),
     droppedIssues,
     description,
     descriptionReady: description.unverifiedTerms.length === 0 && description.unverifiedNumbers.length === 0 && description.register === "ok",

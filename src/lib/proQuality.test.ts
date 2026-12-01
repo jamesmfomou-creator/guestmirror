@@ -180,3 +180,21 @@ describe("suggested titles are checked like the description", () => {
     expect(r).toEqual([{ title: "Maison de village pour 6, terrasse", terms: [], numbers: ["6"] }]);
   });
 });
+
+describe("a precise missing room is not a contradiction (real run of 2026-12-01, 2nd pass)", () => {
+  const photos = [{ image_index: 4, score: 50, strengths: ["Chambre mansardée avec lit double"], weaknesses: [], recommendation: "" }, { image_index: 1, score: 60, strengths: ["Salon avec canapé"], weaknesses: [], recommendation: "" }];
+  it("'la chambre avec deux lits simples n'apparaît pas' while another bedroom is shown: kept", () => {
+    expect(findContradictions({ photo_analysis: photos, weaknesses: [{ title: "La chambre avec deux lits simples n'apparaît pas dans les photos reçues", severity: "low", explanation: "", recommendation: "" }] } as never)).toEqual([]);
+  });
+  it("'aucune photo ne montre le séjour dans son ensemble' while a sofa close-up is shown: kept", () => {
+    expect(findContradictions({ photo_analysis: photos, weaknesses: [{ title: "Aucune des 3 photos ne montre la chambre ni le séjour dans son ensemble", severity: "low", explanation: "", recommendation: "" }] } as never)).toEqual([]);
+  });
+  it("the pergola said absent while photo n°1 shows it is still caught", () => {
+    expect(findContradictions(R.abritel).some((c) => c.element === "pergola")).toBe(true);
+  });
+  it("masked items keep their full text, dropped titles their length", () => {
+    const { checks } = applyProQuality(R.abritel, src("abritel"));
+    expect(checks.masked[0].text).toBeTruthy();
+    expect(checks.droppedTitleList?.map((t) => t.length)).toEqual([73, 73, 70]);
+  });
+});
