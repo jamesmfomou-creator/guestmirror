@@ -1,0 +1,180 @@
+{
+  "scores": {
+    "title": 55,
+    "photos": 48,
+    "cover_photo": 45,
+    "description": 60,
+    "offer_clarity": 58,
+    "traveler_confidence": 45,
+    "visual_attractiveness": 55
+  },
+  "summary": "Je comprends qu'il s'agit d'un appartement à Argelès-sur-Mer, proche de la plage, avec une terrasse mentionnée dans le titre. Les photos me montrent un salon cosy, une terrasse extérieure très aménagée et une cuisine en bois.",
+  "strengths": [
+    {
+      "title": "La description donne des informations concrètes et utiles",
+      "explanation": "Le texte précise la surface (55 m²), la distance à la plage (400 m), la composition des couchages (lit double + canapé convertible deux personnes) et l'heure d'arrivée (15h). Ce sont exactement le type de détails pratiques qu'un voyageur Booking.com cherche pour se projeter rapidement."
+    },
+    {
+      "title": "Le parking gratuit est mentionné clairement",
+      "explanation": "Sur une destination balnéaire comme Argelès-sur-Mer où le stationnement peut être un souci en saison, le fait d'indiquer un parking privé gratuit est une information rassurante et différenciante quand elle est citée noir sur blanc."
+    }
+  ],
+  "disclaimer": "GuestMirror est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.",
+  "weaknesses": [
+    {
+      "title": "Les trois photos reçues semblent montrer des styles et qualités très différents",
+      "severity": "high",
+      "explanation": "La photo 1 (salon beige avec coussins fleuris) a un rendu photographique naturel, la photo 2 (terrasse en bois avec pergola) a un aspect plus lissé et presque généré, et la photo 3 (cuisine en bois foncé) a un style encore différent, plus ancien. Vu ensemble, ça peut donner l'impression que les photos ne proviennent pas toutes du même logement, ce qui peut fragiliser la confiance avant même de lire la description.",
+      "recommendation": "Vérifie que toutes les photos de la galerie montrent bien et uniquement ce même appartement, avec un traitement visuel cohérent (même luminosité, même niveau de retouche). Si la photo de terrasse en photo 2 est une image généralique ou d'illustration, remplace-la par une photo réelle de ta propre terrasse couverte, qui est justement l'élément mis en avant dans ton titre."
+    },
+    {
+      "title": "Le titre annonce une terrasse qui n'apparaît qu'en 2e position sur les photos reçues",
+      "severity": "medium",
+      "explanation": "Ton titre met en avant \"Les Terrasses\", mais dans l'ordre où j'ai reçu les photos, c'est le salon intérieur qui arrive en premier. Si cette première photo est aussi ta photo de couverture sur Booking.com, l'atout annoncé dans le nom n'est pas celui qu'on voit en premier.",
+      "recommendation": "Si tu as une vraie photo de ta terrasse couverte (différente de la pergola très stylée reçue en photo 2, qui ne ressemble pas à du mobilier d'appartement en résidence), positionne-la en premier pour que le nom et la première image racontent la même histoire dès la première seconde."
+    },
+    {
+      "title": "Aucune photo reçue ne montre la chambre ni la salle de douche",
+      "severity": "low",
+      "explanation": "Ces deux espaces sont cités dans la description (lit double, salle de douche) mais n'apparaissent pas dans les 3 captures que j'ai reçues. Comme la galerie n'est que partielle ici, ces pièces peuvent très bien figurer plus loin dans l'annonce complète.",
+      "recommendation": "Assure-toi que la chambre et la salle de douche apparaissent assez tôt dans ta galerie Booking.com, car ce sont des pièces que les voyageurs vérifient systématiquement avant de réserver."
+    },
+    {
+      "title": "La cuisine en photo 3 a un style qui détonne par rapport à l'ambiance moderne et épurée des deux autres photos",
+      "severity": "low",
+      "explanation": "Le bois foncé verni et le carrelage en losange de la cuisine contrastent avec le style contemporain clair du salon en photo 1. Ça peut donner l'impression d'un logement un peu daté sur cette pièce précise, même si le reste paraît plus récent.",
+      "recommendation": "Si cette cuisine correspond bien à l'appartement actuel, vérifie son éclairage et son cadrage ; une photo prise avec plus de lumière naturelle peut mieux la mettre en valeur. Si la cuisine a été rénovée depuis cette prise de vue, mets à jour la photo."
+    }
+  ],
+  "action_plan": [
+    "Vérifier que les 3 photos (et le reste de la galerie) appartiennent bien toutes au même appartement et présentent un style visuel cohérent.",
+    "Confirmer l'authenticité de la photo de terrasse (photo 2) ou la remplacer par une photo réelle de la terrasse couverte mentionnée dans le titre et la description.",
+    "Repositionner une photo de terrasse en première position si elle est disponible et fidèle, pour que la couverture reflète l'atout mis en avant dans le nom de l'établissement.",
+    "Ajouter si possible des photos de la chambre et de la salle de douche assez tôt dans la galerie Booking.com, puisqu'elles ne figurent pas dans les 3 captures reçues.",
+    "Reprendre la photo de cuisine avec plus de lumière naturelle si elle doit rester dans la galerie.",
+    "Envisager de tester dans l'extranet Booking.com un nom d'établissement intégrant la proximité de la plage, en gardant un format descriptif et sobre."
+  ],
+  "listing_title": "Appartement Les Terrasses - Argelès-sur-Mer",
+  "overall_score": 52,
+  "photo_analysis": [
+    {
+      "score": 55,
+      "strengths": [
+        "Lumière naturelle agréable venant des fenêtres",
+        "Ambiance chaleureuse avec coussins et décoration soignée",
+        "Cadrage qui met en valeur le confort du canapé"
+      ],
+      "weaknesses": [
+        "Ne montre pas l'ensemble de la pièce (cadrage très resserré sur le canapé)",
+        "Ne permet pas de comprendre la taille réelle du séjour"
+      ],
+      "image_index": 1,
+      "recommendation": "Si c'est la photo de couverture actuelle, envisage un cadrage plus large montrant l'ensemble du séjour, ou remplace-la par une photo extérieure de la terrasse pour mieux correspondre au titre de l'annonce."
+    },
+    {
+      "score": 50,
+      "strengths": [
+        "Espace extérieur généreux avec pergola et coin repas",
+        "Jardin verdoyant qui donne une impression de calme"
+      ],
+      "weaknesses": [
+        "Le décor (grande pergola, maisons individuelles en arrière-plan, gazon synthétique) ne ressemble pas à une terrasse d'appartement en résidence de bord de mer",
+        "Le rendu visuel paraît plus lissé que les deux autres photos, ce qui peut interroger sur son authenticité"
+      ],
+      "image_index": 2,
+      "recommendation": "Vérifie que cette image correspond bien à la terrasse réelle de l'appartement ; si ce n'est pas le cas, remplace-la par une photo authentique de ta terrasse couverte."
+    },
+    {
+      "score": 45,
+      "strengths": [
+        "Cuisine complète et bien équipée, avec four intégré",
+        "Rangements visibles en nombre"
+      ],
+      "weaknesses": [
+        "Style de bois foncé et carrelage qui paraissent datés par rapport aux deux autres photos",
+        "Éclairage un peu plat qui n'avantage pas les matériaux"
+      ],
+      "image_index": 3,
+      "recommendation": "Une prise de vue avec davantage de lumière naturelle (rideaux ouverts, flash évité) pourrait rendre cette cuisine plus accueillante à l'image."
+    }
+  ],
+  "photo_coverage": {
+    "sent": 3,
+    "source": "screenshots",
+    "complete": false,
+    "positions": null,
+    "galleryTotal": null
+  },
+  "title_analysis": {
+    "issues": [
+      "Le titre indique le type de logement, un nom de résidence probable (\"Les Terrasses\") et la ville, ce qui est descriptif et conforme à l'esprit Booking.com.",
+      "Il ne précise pas l'atout de proximité avec la plage, pourtant mentionné dans la description (400 m), qui pourrait être un élément distinctif utile dès le nom.",
+      "Booking.com applique ses propres règles de validation au nom de l'établissement ; toute modification de nom doit être vérifiée et soumise directement dans l'extranet, elle n'est pas garantie d'être acceptée telle quelle."
+    ],
+    "current_title": "Appartement Les Terrasses - Argelès-sur-Mer",
+    "suggested_titles": [
+      "Appartement Les Terrasses - 400 m plage - Argelès-sur-Mer",
+      "Appartement Les Terrasses avec terrasse couverte",
+      "Appartement Les Terrasses - parking privé - Argelès-sur-Mer"
+    ]
+  },
+  "top_priorities": [
+    {
+      "rank": 1,
+      "title": "Cohérence visuelle entre les photos de la galerie",
+      "current_issue": "Les 3 photos reçues (salon, terrasse avec pergola, cuisine en bois) ont des styles et niveaux de retouche très différents, ce qui peut faire douter qu'elles représentent toutes le même appartement.",
+      "expected_benefit": "Une galerie cohérente peut donner davantage confiance dès les premières secondes, car le voyageur n'a pas à se demander si les photos correspondent toutes au même logement.",
+      "recommended_change": "Repasse en revue l'ensemble de ta galerie Booking.com pour vérifier que chaque photo montre bien ton appartement réel, avec un style de prise de vue similaire (même luminosité naturelle, pas de retouche trop poussée sur certaines images seulement)."
+    },
+    {
+      "rank": 2,
+      "title": "Mettre la terrasse en avant dès la première photo",
+      "current_issue": "Ton titre parle de terrasse (\"Les Terrasses\"), mais la première photo reçue montre un salon intérieur, pas d'espace extérieur propre à l'appartement.",
+      "expected_benefit": "Cela peut aider le voyageur à comprendre immédiatement, dès la vignette de recherche, ce qui rend ce logement spécifique et correspond à la promesse du titre.",
+      "recommended_change": "Si tu disposes d'une photo réelle et récente de ta terrasse couverte (distincte de l'image de pergola reçue, qui ressemble à un jardin de maison individuelle plutôt qu'à une terrasse d'appartement), place-la en position de couverture."
+    },
+    {
+      "rank": 3,
+      "title": "Vérifier la photo de terrasse (photo 2)",
+      "current_issue": "La photo 2 montre une grande pergola en bois avec mobilier de jardin et maisons individuelles en arrière-plan, un décor qui ne ressemble pas à une terrasse d'appartement en résidence de bord de mer.",
+      "expected_benefit": "Un voyageur qui repère un décalage entre la photo et la description peut hésiter à faire confiance au reste de l'annonce ; une photo fidèle peut lever ce doute.",
+      "recommended_change": "Confirme que cette photo appartient bien à ton bien ; si ce n'est pas le cas, remplace-la par une photo réelle de la terrasse couverte de ton appartement telle que décrite dans ton texte."
+    }
+  ],
+  "guest_questions": [
+    "Est-ce que la terrasse en photo 2 est bien celle de cet appartement, ou une photo d'illustration ?",
+    "Est-ce que le salon de la photo 1 correspond à cet appartement, vu le style très différent des autres photos ?",
+    "Est-ce que je peux voir la chambre et la salle de douche avant de réserver ?",
+    "La terrasse est-elle privée ou partagée avec d'autres logements ?",
+    "Le parking est-il juste à côté de l'immeuble ou plus loin ?"
+  ],
+  "first_hesitation": "Les trois photos que je vois ne se ressemblent pas du tout en style et en ambiance, donc j'hésite à me projeter : est-ce que c'est vraiment le même logement partout ?",
+  "listing_platform": "booking",
+  "five_second_scores": {
+    "trust": 42,
+    "clarity": 45,
+    "desirability": 50,
+    "visual_impact": 50,
+    "differentiation": 40,
+    "perceived_value": 50
+  },
+  "description_analysis": {
+    "issues": [
+      "Le texte ne précise pas le nombre de chambres au-delà d'\"une chambre avec lit double\" ; combiné au canapé convertible, la configuration reste compréhensible mais mérite d'être confirmée dans les équipements.",
+      "Aucune information sur l'emplacement précis ou les transports à proximité (hors distance à la plage) n'apparaît dans ce texte.",
+      "Aucune coordonnée (téléphone, e-mail, site web) n'apparaît dans le texte fourni, donc rien à signaler sur ce point."
+    ],
+    "missing_information": [
+      "Le texte ne précise pas si un ascenseur dessert l'appartement ou à quel étage il se situe.",
+      "Aucune indication sur les transports en commun ou les distances aux commerces n'apparaît dans ce texte.",
+      "Le nombre maximum de voyageurs n'est pas indiqué explicitement dans ce texte (il se déduit du lit double + canapé convertible, mais n'est pas écrit en toutes lettres)."
+    ],
+    "improved_description": "Appartement de 55 m² situé à 400 m de la plage, à Argelès-sur-Mer. Le séjour lumineux donne accès à une terrasse couverte. La cuisine est équipée pour les repas sur place. L'appartement compte une chambre avec lit double, ainsi qu'un canapé convertible deux places dans le séjour, pouvant accueillir des voyageurs supplémentaires. Une salle de douche et un lave-linge complètent l'équipement. Un parking privé gratuit est à disposition. L'arrivée se fait à partir de 15h, avec remise des clés sur place."
+  },
+  "recommended_photo_order": [
+    2,
+    1,
+    3
+  ],
+  "listing_description_excerpt": "Appartement de 55 m² avec terrasse couverte, à 400 m de la plage. Séjour lumineux, cuisine équipée, une chambre avec lit double et un canapé convertible pour deux personnes. Salle de douche, lave-linge. Parking privé gratuit. Arrivée à partir de 15 h avec remise des clés sur place."
+}

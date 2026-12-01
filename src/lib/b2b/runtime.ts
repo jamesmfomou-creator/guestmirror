@@ -3,11 +3,13 @@ import { DEMO_MODE, SUPABASE_CONFIGURED } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { analyzeListing } from "@/lib/ai";
 import { createAnalysis, findAnalysisByAttemptId } from "@/lib/store";
-import { storeImage } from "@/lib/images";
+import { removeStoredImages, storeImage } from "@/lib/images";
+import { storeAnalysisImages } from "./imageStore";
+import { applyProQuality } from "@/lib/proQuality";
 import { DEMO_IMAGES, DEMO_RESULT } from "@/lib/demo-data";
 import { extractAirbnbListing, downloadImageAsBase64 } from "@/lib/airbnbExtract";
 import { optimizeImages } from "@/lib/imageOptimize";
-import { buildUrlCoverage, screenshotCoverage } from "@/lib/photoCoverage";
+import { buildUrlCoverage, uploadedPhotosCoverage } from "@/lib/photoCoverage";
 import { descriptionExcerpt } from "@/lib/listingMakeover";
 import { consumeAnalysisCredit } from "@/lib/access/accessStore";
 import { proPlanForOwner } from "./rights";
@@ -141,7 +143,7 @@ export async function runAnalysis(
     // one does, to observe closing the browser or killing the server mid-run.
     const delay = Number(process.env.B2B_DEMO_DELAY_MS);
     if (delay > 0) await new Promise((r) => setTimeout(r, Math.min(delay, 60_000)));
-    const record = await createAnalysis({ input, email: ownerEmail, images: DEMO_IMAGES, result: { ...DEMO_RESULT, ...listingPlatform }, attemptId, userType: "concierge" });
+    const record = await createAnalysis({ input, email: ownerEmail, images: DEMO_IMAGES, result: { ...applyProQuality({ ...DEMO_RESULT, ...listingPlatform }, { platform, title: content.title, description: content.description }).result, ...(content.source === "link" ? {} : { photo_coverage: uploadedPhotosCoverage(content.images.length) }) }, attemptId, userType: "concierge" });
     await trackB2B("b2b_analysis_completed", ownerEmail, { analysis_id: record.id, attempt_id: attemptId, demo: true, platform: content.platform, source: content.source });
     return { analysisId: record.id, score: record.overall_score };
   }
@@ -151,7 +153,7 @@ export async function runAnalysis(
   const coverage =
     content.source === "link"
       ? buildUrlCoverage(content.galleryImageCount, content.images.map(() => true))
-      : screenshotCoverage(images.length);
+      : uploadedPhotosCoverage(images.length);
   const itemId = attemptId.startsWith("b2b:") ? attemptId.slice(4) : null;
   const kept = itemId ? await store.loadAiResult(itemId).catch(() => null) : null;
   const ai = kept
@@ -170,18 +172,34 @@ export async function runAnalysis(
     photoCoverage: coverage,
     platform,
     textSource: content.source === "link" ? "link" : "manual",
+    pro: true,
   });
   if (itemId && !kept) {
     await store.saveAiResult(itemId, ai.result).catch((err) => console.error(`[b2b] ai result not kept item=${itemId}:`, err instanceof Error ? err.message : err));
   }
   const tempId = randomUUID();
-  const stored = await Promise.all(images.map((img, i) => storeImage(tempId, i, img.base64, img.mediaType)));
-  let result = { ...ai.result, photo_coverage: coverage };
+  const stored = await storeAnalysisImages({ store: storeImage, remove: removeStoredImages }, tempId, images);
+  // Quality backstop of the pro rules (lib/proQuality.ts), on the fresh or
+  // the kept AI answer alike: same input, same result.
+  const quality = applyProQuality(ai.result, {
+    platform,
+    title: content.title,
+    description: content.description,
+    facts: [content.facts.city, content.facts.propertyType, content.facts.guestCapacity, content.facts.bedroomCount, content.facts.bedCount, content.facts.bathroomCount],
+  });
+  let result = { ...quality.result, photo_coverage: coverage };
   const title = content.title?.replace(/\s+/g, " ").trim();
   if (title) result = { ...result, listing_title: title };
   const excerpt = descriptionExcerpt(content.description ?? undefined);
   if (excerpt) result = { ...result, listing_description_excerpt: excerpt };
-  const record = await createAnalysis({ input, email: ownerEmail, images: stored, result, attemptId, userType: "concierge" });
+  let record;
+  try {
+    record = await createAnalysis({ input, email: ownerEmail, images: stored, result, attemptId, userType: "concierge" });
+  } catch (err) {
+    // No report: nothing of this attempt stays in storage (the kept AI answer makes the next attempt free).
+    await removeStoredImages(stored).catch(() => {});
+    throw err;
+  }
   await trackB2B("b2b_analysis_completed", ownerEmail, {
     analysis_id: record.id,
     attempt_id: attemptId,
@@ -193,6 +211,12 @@ export async function runAnalysis(
     ai_retry_count: ai.retryCount,
     ai_attempt_outcomes: ai.attemptOutcomes.join(","),
     ai_result_reused: Boolean(kept),
+    pro_dropped_titles: quality.checks.droppedTitles,
+    pro_dropped_issues: quality.checks.droppedIssues,
+    pro_description_ready: quality.checks.descriptionReady,
+    pro_unverified_terms: quality.checks.description.unverifiedTerms.length,
+    pro_contradictions: quality.checks.contradictions.length,
+    pro_assertive_ai_image_claims: quality.checks.assertiveAiImageClaims,
     image_count: images.length,
     total_duration_ms: Date.now() - startedAt,
   });

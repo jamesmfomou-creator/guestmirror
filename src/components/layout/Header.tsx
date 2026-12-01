@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import { isLandingPath } from "@/lib/landingPath";
 import { Logo } from "./Logo";
+
+// The query string never changes without a navigation (which re-renders).
+const noSubscribe = () => () => {};
 
 // Floating glass bar. On the landing page the links scroll to its sections;
 // elsewhere they go to the matching pages.
@@ -19,7 +22,12 @@ export function Header() {
   // Professional space (B2B, Conciergerie only): portfolio navigation and a
   // portfolio action instead of the B2C "Tester mon annonce". Pathname only,
   // so every other page renders exactly as before.
-  const onPortfolio = pathname?.startsWith("/espace/logements") ?? false;
+  // A report opened from the portfolio (/result/<id>?from=logements, set by
+  // the portfolio links only) keeps the portfolio navigation. Read on the
+  // client only (server snapshot ""): the server render is the usual one.
+  const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
+  const fromPortfolio = Boolean(pathname?.startsWith("/result/")) && new URLSearchParams(search).get("from") === "logements";
+  const onPortfolio = (pathname?.startsWith("/espace/logements") ?? false) || fromPortfolio;
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {

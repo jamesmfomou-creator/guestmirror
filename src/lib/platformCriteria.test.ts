@@ -36,7 +36,7 @@ describe("platform criteria", () => {
   it("titles follow each platform's limit (schema)", () => {
     expect(titleItems(buildAnalysisRequest(base)).maxLength).toBe(50);
     expect(titleItems(buildAnalysisRequest({ ...base, platform: "booking" })).maxLength).toBe(60);
-    expect(titleItems(buildAnalysisRequest({ ...base, platform: "abritel" })).maxLength).toBe(80);
+    expect(titleItems(buildAnalysisRequest({ ...base, platform: "abritel" })).maxLength).toBe(40);
   });
 
   it("a manual import is not described as read from the link", () => {
@@ -56,7 +56,8 @@ describe("platform criteria", () => {
 
   it("a report without platform is an Airbnb report", () => {
     expect(reportPlatform(undefined).label).toBe("Airbnb");
-    expect(reportPlatform("abritel").titleMaxLength).toBe(80);
+    expect(reportPlatform("abritel").titleMaxLength).toBe(40);
+    expect(reportPlatform("abritel").titleMinLength).toBe(20);
   });
 
   it("title sanitizer: same Airbnb behaviour, other limits for other platforms", () => {

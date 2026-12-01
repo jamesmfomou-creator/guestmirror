@@ -20,7 +20,9 @@
 
 import type { AnalysisResult } from "@/lib/types";
 
-export type PhotoSource = "airbnb_url" | "screenshots" | "mixed";
+// "uploaded_photos": B2B only -- the photos a conciergerie added to a property
+// (real photo files, not screenshots of a page), a selection of the gallery.
+export type PhotoSource = "airbnb_url" | "screenshots" | "mixed" | "uploaded_photos";
 
 export interface PhotoCoverage {
   source: PhotoSource;
@@ -63,6 +65,11 @@ export function buildUrlCoverage(galleryTotal: number | null, downloaded: boolea
   };
 }
 
+/** B2B: photos added to a property by the conciergerie (a selection: never "complete"). */
+export function uploadedPhotosCoverage(count: number): PhotoCoverage {
+  return { source: "uploaded_photos", sent: count, galleryTotal: null, positions: null, complete: false };
+}
+
 /** Screenshots uploaded by the visitor: we never know whether they cover the whole listing. */
 export function screenshotCoverage(count: number, withLink = false): PhotoCoverage {
   return { source: withLink ? "mixed" : "screenshots", sent: count, galleryTotal: null, positions: null, complete: false };
@@ -74,6 +81,9 @@ function isContiguousFromOne(positions: number[]): boolean {
 
 /** How the photos sent are described, in French ("les 5 premières photos de ta galerie (sur 28 publiées)"). */
 export function describeSentPhotos(c: PhotoCoverage): string {
+  if (c.source === "uploaded_photos") {
+    return c.sent === 1 ? "la photo importée pour ce logement" : `les ${c.sent} photos importées pour ce logement`;
+  }
   if (c.source !== "airbnb_url") {
     return c.sent === 1 ? "la capture que tu as importée" : `les ${c.sent} captures que tu as importées`;
   }
@@ -105,6 +115,9 @@ export function coveragePromptBlock(c: PhotoCoverage): string {
           ? `Les données publiques de l'annonce listent ${c.galleryTotal} photo${c.galleryTotal > 1 ? "s" : ""}, mais la galerie réelle peut en contenir davantage`
           : `La galerie publie ${c.galleryTotal} photos au total`;
     return `COUVERTURE DES PHOTOS : galerie PARTIELLE. Tu reçois ${c.sent} photo${c.sent > 1 ? "s" : ""} extraite${c.sent > 1 ? "s" : ""} automatiquement de l'annonce, dans l'ordre de la galerie Airbnb (ce sont les premières que voit un voyageur). ${total} : tu ne vois PAS les autres.${order} Un espace absent de ces photos peut très bien figurer plus loin dans la galerie : ne le présente jamais comme absent de l'annonce.`;
+  }
+  if (c.source === "uploaded_photos") {
+    return `COUVERTURE DES PHOTOS : ${c.sent} photo${c.sent > 1 ? "s" : ""} du logement importée${c.sent > 1 ? "s" : ""} par le gestionnaire (de vraies photos, pas des captures d'écran), numérotée${c.sent > 1 ? "s" : ""} n°1 à n°${c.sent} dans l'ordre où tu les reçois. C'est une sélection : un espace absent de ces photos peut figurer dans la galerie publiée, ne le présente jamais comme absent de l'annonce.`;
   }
   return `COUVERTURE DES PHOTOS : ${c.sent} capture${c.sent > 1 ? "s" : ""} d'écran importée${c.sent > 1 ? "s" : ""} par le propriétaire, dans l'ordre où il les a fournies. Elles peuvent ne montrer qu'une partie de l'annonce : un espace absent de ces captures n'est pas forcément absent de l'annonce.`;
 }

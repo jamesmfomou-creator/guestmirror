@@ -1,0 +1,14 @@
+{
+  "airbnb": {
+    "title": "Studio lumineux, balcon vue mer, 2 min de la plage",
+    "description": "Studio de 32 m² au 3e étage avec ascenseur, face à la mer. Le séjour avec canapé et table pour deux ouvre sur un balcon avec deux fauteuils. Coin nuit avec lit double, kitchenette équipée (plaques, four, cafetière), salle de douche. Arrivée autonome avec boîte à clés à partir de 16 h. Plage à 2 minutes à pied, gare à 10 minutes. Logement non-fumeur."
+  },
+  "booking": {
+    "title": "Appartement Les Terrasses - Argelès-sur-Mer",
+    "description": "Appartement de 55 m² avec terrasse couverte, à 400 m de la plage. Séjour lumineux, cuisine équipée, une chambre avec lit double et un canapé convertible pour deux personnes. Salle de douche, lave-linge. Parking privé gratuit. Arrivée à partir de 15 h avec remise des clés sur place."
+  },
+  "abritel": {
+    "title": "Maison de village 3 chambres, terrasse, plage à pied",
+    "description": "Maison de village rénovée à deux pas de la plage, idéale pour une famille ou un groupe d'amis. Au rez-de-chaussée, un grand séjour lumineux ouvre sur la terrasse couverte d'une pergola, avec une table pour huit personnes. La cuisine est équipée : four, lave-vaisselle, réfrigérateur, cafetière. À l'étage, trois chambres : une chambre avec un lit double, une chambre avec deux lits simples et une chambre mansardée avec un lit double. Une salle d'eau à chaque étage. Linge de lit fourni. Le marché, la boulangerie et la plage sont accessibles à pied en moins de dix minutes ; un parking gratuit se trouve au bout de la rue."
+  }
+}

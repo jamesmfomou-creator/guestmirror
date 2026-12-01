@@ -1,0 +1,2 @@
+Real model answers of the three B2B staging analyses of 2026-12-01 (fictional listings written for the test, Unsplash photos), as stored in `analyses.result_json`, and the owner text they were made from (`sources.json`). No personal data. Used to replay the quality guards (lib/proQuality.test.ts) without any AI call.
+Note: the stored Booking.com titles were already cut by the old sanitizer (66 → 48 characters).

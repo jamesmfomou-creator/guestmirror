@@ -91,6 +91,11 @@ export interface AnalysisResult {
   // B2B reports of another platform (lib/platformCriteria.ts): "booking" or
   // "abritel". Absent = Airbnb (every B2C report).
   listing_platform?: "booking" | "abritel" | null;
+  // B2B (Conciergerie) reports only: what the AI read in the owner's text,
+  // saw on the photos, and left to confirm (lib/proRules.ts), and the
+  // deterministic quality checks (lib/proQuality.ts).
+  information_sources?: { declared: string[]; visible: string[]; to_confirm: string[] } | null;
+  pro_checks?: import("@/lib/proQuality").ProChecks | null;
 }
 
 export type PaymentStatus = "none" | "pending" | "paid";
@@ -134,6 +139,10 @@ export interface AnalysisRecord {
   property_count_range: PropertyCountRange | null;
   promo_code: string | null;
   goal: Goal | null;
+  // B2B (Conciergerie) report: the portfolio property and batch item it was
+  // made for (lib/b2b). Absent or null on every B2C report.
+  property_id?: string | null;
+  batch_item_id?: string | null;
   created_at: string;
   updated_at: string;
 }

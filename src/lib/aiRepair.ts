@@ -121,9 +121,72 @@ function readChild(type: ChildType, value: unknown, fromMarkup: boolean): unknow
   return Array.isArray(arr) && arr.every((x) => typeof x === "string") ? arr : null;
 }
 
-export function repairLeakedToolInput(input: unknown): RepairResult {
+/** B2B-only object fields (pro schema, lib/ai.ts PRO_SCHEMA_ADDITIONS; pinned by a test). */
+export const PRO_OBJECT_FIELDS: Record<string, Record<string, ChildType>> = {
+  information_sources: { declared: "string[]", visible: "string[]", to_confirm: "string[]" },
+};
+
+interface Fields {
+  objects: Record<string, Record<string, ChildType>>;
+  top: Set<string>;
+}
+const B2C_FIELDS: Fields = { objects: OBJECT_FIELDS, top: TOP_LEVEL };
+const PRO_FIELDS: Fields = {
+  objects: { ...OBJECT_FIELDS, ...PRO_OBJECT_FIELDS },
+  top: new Set([...TOP_LEVEL, ...Object.keys(PRO_OBJECT_FIELDS)]),
+};
+
+type SpillResult = { status: "ok"; fields: Record<string, unknown> } | { status: "refused"; refusal: Refusal };
+
+/** Basic type of a top-level field read back from a spill (the full shape gate runs afterwards). */
+function topLevelTypeOk(key: string, value: unknown, F: Fields): boolean {
+  if (key === "overall_score") return Number.isInteger(value);
+  if (key === "summary" || key === "first_hesitation") return typeof value === "string" && value.trim() !== "";
+  if (ARRAYS.has(key)) return Array.isArray(value);
+  if (key in F.objects) return isRecord(value);
+  return false;
+}
+
+/**
+ * A container string that is not valid JSON on its own but is the field's
+ * value followed by the rest of the object (`[...], "overall_score": 47, …`,
+ * closed by `}` or not). Values are only moved: every key must be a schema
+ * field the input lacks, nothing is guessed, anything else is refused.
+ */
+function readSpill(field: string, text: string, input: Record<string, unknown>, F: Fields): SpillResult {
+  const refuse = (r: Refusal): SpillResult => ({ status: "refused", refusal: r });
+  const candidates = [`{"${field}": ${text}}`];
+  if (text.endsWith("}")) candidates.push(`{"${field}": ${text}`);
+  let obj: Record<string, unknown> | null = null;
+  for (const c of candidates) {
+    const p = parseJson(c);
+    if (p.ok && isRecord(p.value)) {
+      obj = p.value;
+      break;
+    }
+  }
+  if (!obj) return refuse(missing(`invalid_json:${field}`));
+  const keys = Object.keys(obj);
+  if (keys.length < 2) return refuse(missing(`invalid_json:${field}`));
+  for (const k of keys) {
+    if (!F.top.has(k)) return refuse(ambiguous(`spill_unknown_key:${field}`));
+    if (k !== field && k in input) return refuse(ambiguous(`spill_collision:${k}`));
+    if (!topLevelTypeOk(k, obj[k], F)) return refuse(ambiguous(`spill_wrong_type:${k}`));
+  }
+  return { status: "ok", fields: obj };
+}
+
+/**
+ * `pro`: B2B (Conciergerie) responses. Their schema has the extra object
+ * field information_sources, and a spilled object is also read back. B2C
+ * keeps its historical repair, byte for byte.
+ */
+export interface RepairOptions { pro?: boolean }
+
+export function repairLeakedToolInput(input: unknown, options: RepairOptions = {}): RepairResult {
+  const F = options.pro ? PRO_FIELDS : B2C_FIELDS;
   if (!isRecord(input)) return { status: "not_needed" };
-  const broken = [...Object.keys(OBJECT_FIELDS), ...ARRAY_FIELDS].filter((f) => typeof input[f] === "string");
+  const broken = [...Object.keys(F.objects), ...ARRAY_FIELDS].filter((f) => typeof input[f] === "string");
   if (broken.length === 0) return { status: "not_needed" };
 
   const out: Record<string, unknown> = { ...input };
@@ -141,11 +204,24 @@ export function repairLeakedToolInput(input: unknown): RepairResult {
     if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
       if (MARKUP.test(trimmed)) return ambiguous(`markup_in_json:${field}`);
       const parsed = parseJson(trimmed);
-      if (!parsed.ok) return missing(`invalid_json:${field}`);
+      if (!parsed.ok && !options.pro) return missing(`invalid_json:${field}`);
+      if (!parsed.ok) {
+        // Spill (b2b staging run, 2026-12-01: keys action_plan …
+        // guest_questions only, overall_score absent, guest_questions an
+        // unparseable JSON-like text): the model wrote the field's value and
+        // then the REST of the object inside the string. Read back as
+        // `{"<field>": <text>}`, the text must give a complete object whose
+        // keys are schema fields the input does not already have.
+        const spill = readSpill(field, trimmed, input, F);
+        if (spill.status !== "ok") return spill.refusal;
+        for (const [k, v] of Object.entries(spill.fields)) out[k] = v;
+        repaired.push(field, ...Object.keys(spill.fields).filter((k) => k !== field));
+        continue;
+      }
       if (ARRAYS.has(field)) {
         if (!Array.isArray(parsed.value)) return ambiguous(`wrong_type:${field}`);
       } else {
-        const spec = OBJECT_FIELDS[field];
+        const spec = F.objects[field];
         if (!isRecord(parsed.value)) return ambiguous(`wrong_type:${field}`);
         for (const [child, type] of Object.entries(spec)) {
           if (!(child in parsed.value)) return missing(`missing_child:${field}.${child}`);
@@ -174,14 +250,14 @@ export function repairLeakedToolInput(input: unknown): RepairResult {
     }
 
     // Object field: the tagged child is in the string, the others at the top level.
-    const spec = OBJECT_FIELDS[field];
+    const spec = F.objects[field];
     if (!(tag in spec)) return ambiguous(`tag_not_a_child:${field}.${tag}`);
     const first = readChild(spec[tag], body, true);
     if (first === null) return missing(`unreadable_child:${field}.${tag}`);
     const rebuilt: Record<string, unknown> = { [tag]: first };
     for (const [child, type] of Object.entries(spec)) {
       if (child === tag) continue;
-      if (TOP_LEVEL.has(child)) return ambiguous(`child_named_like_a_field:${field}.${child}`);
+      if (F.top.has(child)) return ambiguous(`child_named_like_a_field:${field}.${child}`);
       const owner = claims.get(child);
       if (owner && owner !== field) return ambiguous(`claimed_twice:${child}`);
       if (!(child in input)) return missing(`missing_child:${field}.${child}`);
@@ -197,7 +273,7 @@ export function repairLeakedToolInput(input: unknown): RepairResult {
   // A top-level child that also belongs to an object field which came back
   // well-formed could be that field's too: refuse.
   for (const [child, field] of claims) {
-    for (const [other, spec] of Object.entries(OBJECT_FIELDS)) {
+    for (const [other, spec] of Object.entries(F.objects)) {
       if (other !== field && child in spec && isRecord(input[other])) return ambiguous(`claimed_twice:${child}`);
     }
   }
@@ -205,7 +281,7 @@ export function repairLeakedToolInput(input: unknown): RepairResult {
 
   // Anything left that the schema does not know means we did not understand
   // the response.
-  const leftover = Object.keys(out).filter((k) => !TOP_LEVEL.has(k));
+  const leftover = Object.keys(out).filter((k) => !F.top.has(k));
   if (leftover.length > 0) return ambiguous(`unexpected_keys:${leftover.slice(0, 5).join(",")}`);
   if (MARKUP.test(JSON.stringify(out))) return ambiguous("residual_markup");
 

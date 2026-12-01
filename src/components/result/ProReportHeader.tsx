@@ -1,0 +1,106 @@
+import { CalendarDays, FileText, Images, Type } from "lucide-react";
+
+// Top of a B2B (Conciergerie) report, in place of the B2C listing card and
+// goal prompt: which platform, which property, when, and exactly what was
+// analysed (the owner's title and description, the photos imported for the
+// property). Then, when the report has it, what the AI took as declared,
+// what it saw on the photos and what is left to confirm (lib/proRules.ts).
+// Server component, plain strings only.
+
+export interface ProReportHeaderProps {
+  platformLabel: string;
+  propertyName: string | null;
+  listingTitle: string | null;
+  photoUrl: string | null;
+  createdAt: string;
+  photoCount: number;
+  descriptionLength: number | null;
+  sources: { declared: string[]; visible: string[]; to_confirm: string[] } | null;
+}
+
+const PARIS = "Europe/Paris";
+
+function SourceList({ label, items, tone }: { label: string; items: string[]; tone: "fact" | "seen" | "check" }) {
+  if (items.length === 0) return null;
+  const dot = tone === "fact" ? "bg-[#2c6b45]" : tone === "seen" ? "bg-[#b8522d]" : "bg-[#94531a]";
+  return (
+    <div className="min-w-0">
+      <p className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-muted">
+        <span aria-hidden className={`h-2 w-2 rounded-full ${dot}`} />
+        {label}
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {items.slice(0, 8).map((i) => (
+          <li key={i} className="text-[13.5px] leading-snug text-foreground">
+            {i}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function ProReportHeader(p: ProReportHeaderProps) {
+  const date = new Date(p.createdAt).toLocaleString("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: PARIS });
+  const s = p.sources;
+  const hasSources = Boolean(s && (s.declared.length || s.visible.length || s.to_confirm.length));
+  return (
+    <div className="mx-auto mb-8 w-full max-w-3xl space-y-4" data-pro-report-header>
+      <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-card">
+        <div className="flex items-start gap-4 p-4 sm:p-5">
+          {p.photoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={p.photoUrl} alt="Photo n°1 importée pour ce logement" className="h-16 w-20 shrink-0 rounded-xl border border-border object-cover sm:h-[72px] sm:w-24" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-foreground px-2.5 py-0.5 text-[12px] font-semibold text-background" data-pro-platform>
+                {p.platformLabel}
+              </span>
+              <span className="text-[12.5px] font-medium text-muted">Rapport Conciergerie</span>
+            </p>
+            {p.propertyName && <p className="mt-1.5 text-[16px] font-semibold leading-snug text-foreground">{p.propertyName}</p>}
+            {p.listingTitle && p.listingTitle !== p.propertyName && <p className="mt-0.5 line-clamp-2 text-[13.5px] text-muted">« {p.listingTitle} »</p>}
+          </div>
+        </div>
+        <dl className="grid gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-[13px] sm:grid-cols-2 sm:px-5">
+          <div className="flex items-center gap-2 text-muted">
+            <CalendarDays aria-hidden size={14} className="shrink-0" />
+            <dt className="sr-only">Date de l&apos;analyse</dt>
+            <dd>Analysé le {date}</dd>
+          </div>
+          <div className="flex items-center gap-2 text-muted">
+            <Images aria-hidden size={14} className="shrink-0" />
+            <dt className="sr-only">Photos analysées</dt>
+            <dd>
+              {p.photoCount} photo{p.photoCount > 1 ? "s" : ""} importée{p.photoCount > 1 ? "s" : ""} pour ce logement
+            </dd>
+          </div>
+          <div className="flex items-center gap-2 text-muted">
+            <Type aria-hidden size={14} className="shrink-0" />
+            <dt className="sr-only">Titre analysé</dt>
+            <dd>{p.listingTitle ? "Titre fourni" : "Pas de titre fourni"}</dd>
+          </div>
+          <div className="flex items-center gap-2 text-muted">
+            <FileText aria-hidden size={14} className="shrink-0" />
+            <dt className="sr-only">Description analysée</dt>
+            <dd>{p.descriptionLength ? `Description fournie (${p.descriptionLength.toLocaleString("fr-FR")} caractères)` : "Pas de description fournie"}</dd>
+          </div>
+        </dl>
+      </div>
+
+      {hasSources && s && (
+        <section aria-labelledby="pro-sources" className="rounded-[var(--radius-lg)] border border-border bg-card p-4 sm:p-5" data-pro-sources>
+          <h2 id="pro-sources" className="text-[15px] font-semibold text-foreground">
+            Ce que l&apos;analyse a pris en compte
+          </h2>
+          <div className="mt-3 grid gap-4 sm:grid-cols-3">
+            <SourceList label="Déclaré dans ton texte" items={s.declared} tone="fact" />
+            <SourceList label="Visible sur les photos" items={s.visible} tone="seen" />
+            <SourceList label="À confirmer" items={s.to_confirm} tone="check" />
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -4,8 +4,12 @@ import { Section } from "./Section";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { sanitizeTitles, titleCharCount } from "@/lib/titles";
 import { reportPlatform } from "@/lib/platformCriteria";
+import { filterProTitles } from "@/lib/proQuality";
 
-export function TitleSection({ result }: { result: AnalysisResult }) {
+const RULE_LABEL = { official: "Règle officielle", platform_guidance: "Recommandation de la plateforme", editorial: "Conseil GuestMirror" } as const;
+
+/** `pro`: B2B report -- titles out of bounds are dropped, never cut; the platform rule and how to change the title are shown. */
+export function TitleSection({ result, pro = false }: { result: AnalysisResult; pro?: boolean }) {
   const { title_analysis } = result;
   // Re-sanitized here too (not just at generation time in lib/ai.ts): a
   // no-op for new analyses (already clean when stored), but guarantees an
@@ -13,7 +17,9 @@ export function TitleSection({ result }: { result: AnalysisResult }) {
   // title over AIRBNB_TITLE_MAX_LENGTH.
   // Platform of a B2B report (absent = Airbnb, every B2C report: 50 characters).
   const platform = reportPlatform(result.listing_platform);
-  const suggestedTitles = sanitizeTitles(title_analysis.suggested_titles, platform.titleMaxLength);
+  const suggestedTitles = pro
+    ? filterProTitles(title_analysis.suggested_titles, platform.id, title_analysis.current_title).titles
+    : sanitizeTitles(title_analysis.suggested_titles, platform.titleMaxLength);
   const isBookingName = platform.id === "booking";
   return (
     <Section title={isBookingName ? "Nom de l'établissement" : "Ton titre"}>
@@ -40,6 +46,18 @@ export function TitleSection({ result }: { result: AnalysisResult }) {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-2">
           Propositions {BRAND_NAME}
         </p>
+        {pro && (
+          <p className="mt-2 text-[13px] text-muted" data-title-rule>
+            <span className="font-semibold text-foreground">{RULE_LABEL[platform.titleRule.kind]} · </span>
+            {platform.titleRule.text}
+          </p>
+        )}
+        {pro && suggestedTitles.length === 0 && (
+          <p className="mt-3 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted" data-no-title>
+            Aucune proposition ne respectait la limite de {platform.label} : pars des pistes ci-dessus pour écrire ton titre, en {platform.titleMinLength > 1 ? `${platform.titleMinLength} à ` : ""}
+            {platform.titleMaxLength} caractères au plus.
+          </p>
+        )}
         <div className="mt-3 space-y-3">
           {suggestedTitles.map((t) => (
             <div key={t} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
@@ -53,6 +71,7 @@ export function TitleSection({ result }: { result: AnalysisResult }) {
             </div>
           ))}
         </div>
+        {pro && platform.titleNote && <p className="mt-3 text-[13px] text-muted">{platform.titleNote}</p>}
         <p className="mt-3 text-xs text-muted-2">
           Ces propositions sont des suggestions {BRAND_NAME}, pas une garantie de meilleure
           performance.

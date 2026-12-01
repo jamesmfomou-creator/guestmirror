@@ -101,6 +101,9 @@ function mapAnalysisRow(row: Record<string, unknown>): AnalysisRecord {
     property_count_range: (row.property_count_range as PropertyCountRange) ?? null,
     promo_code: (row.promo_code as string) ?? null,
     goal: (row.goal as Goal) ?? null,
+    // B2B portfolio link (migration 0016); null on every B2C report.
+    property_id: (row.property_id as string) ?? null,
+    batch_item_id: (row.batch_item_id as string) ?? null,
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
   };

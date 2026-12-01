@@ -195,6 +195,13 @@ describe("processNextItem", () => {
     expect(w.consumeCredit).not.toHaveBeenCalled();
   });
 
+  it("a photo storage failure after the AI answer is requeued and costs no credit (Booking.com staging case)", async () => {
+    const w = world({ properties: [property()], plan: conciergerie(3), analysisFails: "storage_unavailable" });
+    await drain(w.deps);
+    expect(w.requeued[0]).toBe("storage_unavailable");
+    expect(w.consumeCredit).not.toHaveBeenCalled();
+  });
+
   it("never retries a final failure (refusal, invalid request)", async () => {
     const w = world({ properties: [property()], plan: conciergerie(3), analysisFails: "ai_refused" });
     await drain(w.deps);
