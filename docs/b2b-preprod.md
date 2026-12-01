@@ -92,3 +92,11 @@ Clé Anthropic dédiée (espace de travail limité à 1 $), clé Resend dédiée
 - **Règles des plateformes revérifiées** : Abritel titre 20-40 caractères (et non 80), description 400-10 000 ; Booking.com rédige lui-même la description (la proposition devient un texte de profil d'hôte), nom modifiable dans l'extranet ; Airbnb conseille moins de 50 caractères. Le rapport indique « Règle officielle », « Recommandation de la plateforme » ou « Conseil GuestMirror ».
 - **Page de rapport Conciergerie** : en-tête plateforme / logement / date / données analysées / sources ; plus de questionnaire d'objectif, de partage, de « J'ai modifié mon annonce », de bloc promo ni de vérification de propriété ; « photos importées » au lieu de « captures » ; navigation du portefeuille dans l'en-tête.
 - Vérifié : 514 tests unitaires, intégration 16/16, e2e B2B 25/25, arrière-plan 27/27, ajout groupé 10/10, drapeau 5/5, interrupteur Airbnb 9/9, iPhone 12/12, rapports pro 41/41, B2C : 12 pages identiques à l'ancien code (bureau et iPhone).
+
+## Validation réelle n°2 (01/12/2026 après-midi, avec accord, plafond 0,57 $)
+
+- Code `d656b5d` (rapports privés, masquage des recommandations contradictoires, interrupteur `EMAIL_DELIVERY_DISABLED=1`, règles pro complétées). Isolation vérifiée : protection Vercel (302/401), cron 401, base de test, Stripe en mode test (`cs_test_`), aucun e-mail possible (interrupteur + expéditeur `.invalid` pendant l'essai), file vide.
+- 3 analyses réelles (mêmes annonces) : 3 appels, ≈ 0,254 $, 0 nouvelle tentative, 3 crédits, 50-63 s par analyse. Retour en `DEMO_MODE=true` vérifié après redéploiement.
+- Qualité : 0 détail inventé (Airbnb, Booking), vouvoiement, sources présentes, pergola Abritel corrigée. Restent : 0 titre Abritel conforme (limite 40 dépassée), 2 masquages abusifs (corrigés dans `d656b5d`, non revérifiés en réel), photo douteuse encore en couverture (avertissement).
+- Le garde-fou de budget lisait `vercel logs`, qui ne renvoie que les dernières lignes : il n'a vu aucun appel. À baser sur la base de données avant le prochain essai.
+- Confidentialité : 74/74 en local, 74/74 sur la préproduction (rapports d'origine), 74/74 (nouveaux rapports).
