@@ -1,4 +1,4 @@
-# B2B — plan de migration 0016 → 0019, sauvegarde et rollback
+# B2B — plan de migration 0016 → 0020, sauvegarde et rollback
 
 **Rien ici n'est exécuté sans ta validation explicite.** Ordre impératif : sauvegarde → migrations → variables → fusion/déploiement (B2B coupé) → bêta.
 
@@ -10,6 +10,7 @@
 | 0017 | `batch_items.credit_reserved_at`, index « un lot actif par logement », `claim_b2b_item`, `reserve_b2b_credit`, `create_b2b_batch` | non |
 | 0018 | `batch_items.next_attempt_at`, index, `claim_any_b2b_item`, `claim_b2b_item` redéfini | non |
 | 0019 | `ai_result`, colonnes de notification, table `b2b_beta_access`, `b2b_reserved_credits`, **`consume_analysis_credit` redéfini** | **oui, une fonction** : résultat identique tant qu'aucune analyse groupée n'est en cours pour le compte (cas de 100 % des comptes à la migration) |
+| 0020 | table `ai_budget_ledger`, `reserve_ai_budget`, `settle_ai_budget` (garde-fou budgétaire B2B) | non (le B2C ne l'utilise pas). Rollback : `drop function` ×2 puis `drop table ai_budget_ledger` |
 
 Toutes sont additives (aucune suppression de donnée, aucune colonne B2C modifiée).
 
@@ -31,7 +32,7 @@ Toutes sont additives (aucune suppression de donnée, aucune colonne B2C modifi�
 
 ## 2. Application (fenêtre calme, hors pic de paiements)
 
-Dans l'éditeur SQL Supabase de **production**, une migration à la fois, dans l'ordre 0016, 0017, 0018, 0019 (chaque fichier est idempotent : `if not exists` / `create or replace`).
+Dans l'éditeur SQL Supabase de **production**, une migration à la fois, dans l'ordre 0016, 0017, 0018, 0019, 0020 (chaque fichier est idempotent : `if not exists` / `create or replace`).
 
 Vérifications après chaque fichier :
 ```sql

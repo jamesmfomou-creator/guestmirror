@@ -100,3 +100,9 @@ Clé Anthropic dédiée (espace de travail limité à 1 $), clé Resend dédiée
 - Qualité : 0 détail inventé (Airbnb, Booking), vouvoiement, sources présentes, pergola Abritel corrigée. Restent : 0 titre Abritel conforme (limite 40 dépassée), 2 masquages abusifs (corrigés dans `d656b5d`, non revérifiés en réel), photo douteuse encore en couverture (avertissement).
 - Le garde-fou de budget lisait `vercel logs`, qui ne renvoie que les dernières lignes : il n'a vu aucun appel. À baser sur la base de données avant le prochain essai.
 - Confidentialité : 74/74 en local, 74/74 sur la préproduction (rapports d'origine), 74/74 (nouveaux rapports).
+
+## Stabilisation (01/12/2026 soir, sans appel IA), commit c9c619b
+
+- Garde-fou budgétaire en base (migration 0020 appliquée à la base de test seulement) ; titres conformes avec secours factuel ; piste d'audit (`pro_original`, titres écartés avec leur raison) ; cohérence couverture / ordre / faits déclarés.
+- La préproduction est laissée en `B2B_MODE=off` entre deux validations : son cron partage la file de la base de test et prenait les éléments des tests locaux (11 éléments ignorés en `no_access`, tests d'intégration instables). Remettre `beta` le temps d'un essai.
+- Concurrence simulée B2B + B2C (modèle remplacé par `scripts/mock-anthropic`) : voir `docs/b2b-beta-validation.md`.
