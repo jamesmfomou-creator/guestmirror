@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAnalysis } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { consumeAnalysisCredit } from "@/lib/access/accessStore";
 
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ ok: false, error: "Requête invalide." }, { status: 400, headers: NO_STORE });
   const { analysisId } = parsed.data;
 
-  const analysis = await getAnalysis(analysisId);
+  const analysis = await getAnalysisForViewer(analysisId);
   if (!analysis) return NextResponse.json({ ok: false, error: "Rapport introuvable." }, { status: 404, headers: NO_STORE });
   if (analysis.is_unlocked) return NextResponse.json({ ok: true, outcome: "already" }, { headers: NO_STORE });
 

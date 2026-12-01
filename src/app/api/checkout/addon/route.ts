@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type Stripe from "stripe";
 import { SITE_URL } from "@/lib/env";
-import { getAnalysis } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getStripe } from "@/lib/stripe";
 import { ADDON_PACK, PRICING_VERSION, addonPackAvailable, addonPackPriceId, stripeModeOf } from "@/lib/plans";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   // Withdrawn from sale (2026-11-28): no new pack can be bought.
   if (!addonPackAvailable()) return json({ error: "Le pack d'analyses n'est plus proposé.", code: "addon_unavailable" }, 410);
 
-  const analysis = await getAnalysis(analysisId);
+  const analysis = await getAnalysisForViewer(analysisId);
   if (!analysis) return json({ error: "Analyse introuvable." }, 404);
 
   const access = await getAccessForEmail(analysis.email);

@@ -1,4 +1,5 @@
-import { CalendarDays, FileText, Images, Type } from "lucide-react";
+import { CalendarDays, FileText, Images, ShieldAlert, Type } from "lucide-react";
+import type { ProChecks } from "@/lib/proQuality";
 
 // Top of a B2B (Conciergerie) report, in place of the B2C listing card and
 // goal prompt: which platform, which property, when, and exactly what was
@@ -16,6 +17,8 @@ export interface ProReportHeaderProps {
   photoCount: number;
   descriptionLength: number | null;
   sources: { declared: string[]; visible: string[]; to_confirm: string[] } | null;
+  /** lib/proQuality.ts: masked recommendations and warnings (absent on older reports). */
+  checks?: ProChecks | null;
 }
 
 const PARIS = "Europe/Paris";
@@ -88,6 +91,25 @@ export function ProReportHeader(p: ProReportHeaderProps) {
           </div>
         </dl>
       </div>
+
+      {p.checks && ((p.checks.masked?.length ?? 0) > 0 || (p.checks.warnings ?? []).some((w) => w.target !== "photo_order")) && (
+        <section aria-labelledby="pro-checks" className="rounded-[var(--radius-lg)] border border-[#94531a]/30 bg-[#fbeee0] p-4 text-[#94531a] sm:p-5" data-pro-checks>
+          <h2 id="pro-checks" className="flex items-center gap-2 text-[15px] font-semibold">
+            <ShieldAlert aria-hidden size={16} className="shrink-0" />
+            Contrôles automatiques
+          </h2>
+          <ul className="mt-2 space-y-1.5 text-[13.5px] leading-snug">
+            {(p.checks.warnings ?? []).filter((w) => w.target !== "photo_order").map((w) => (
+              <li key={w.message} data-pro-warning>{w.message}</li>
+            ))}
+            {(p.checks.masked ?? []).map((m) => (
+              <li key={m.section + m.title} data-pro-masked>
+                Recommandation masquée (« {m.title} ») : {m.reason}.
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {hasSources && s && (
         <section aria-labelledby="pro-sources" className="rounded-[var(--radius-lg)] border border-border bg-card p-4 sm:p-5" data-pro-sources>

@@ -59,17 +59,25 @@ export function TitleSection({ result, pro = false }: { result: AnalysisResult; 
           </p>
         )}
         <div className="mt-3 space-y-3">
-          {suggestedTitles.map((t) => (
+          {suggestedTitles.map((t) => {
+            const review = pro ? result.pro_checks?.titleReviews?.find((r) => r.title === t) : undefined;
+            return (
             <div key={t} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
               <div>
                 <span className="text-sm text-foreground">{t}</span>
                 <p className="mt-1 text-xs text-muted-2">
                   {titleCharCount(t)} / {platform.titleMaxLength} caractères
                 </p>
+                {review && (
+                  <p className="mt-1 text-xs font-medium text-[#94531a]" data-title-review>
+                    À vérifier : {[...review.terms.map((x) => `« ${x} »`), ...review.numbers.map((x) => `« ${x} »`)].join(", ")} n&apos;apparaît pas dans ton texte.
+                  </p>
+                )}
               </div>
               <CopyButton text={t} />
             </div>
-          ))}
+            );
+          })}
         </div>
         {pro && platform.titleNote && <p className="mt-3 text-[13px] text-muted">{platform.titleNote}</p>}
         <p className="mt-3 text-xs text-muted-2">

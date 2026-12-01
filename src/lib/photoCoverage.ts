@@ -117,7 +117,7 @@ export function coveragePromptBlock(c: PhotoCoverage): string {
     return `COUVERTURE DES PHOTOS : galerie PARTIELLE. Tu reçois ${c.sent} photo${c.sent > 1 ? "s" : ""} extraite${c.sent > 1 ? "s" : ""} automatiquement de l'annonce, dans l'ordre de la galerie Airbnb (ce sont les premières que voit un voyageur). ${total} : tu ne vois PAS les autres.${order} Un espace absent de ces photos peut très bien figurer plus loin dans la galerie : ne le présente jamais comme absent de l'annonce.`;
   }
   if (c.source === "uploaded_photos") {
-    return `COUVERTURE DES PHOTOS : ${c.sent} photo${c.sent > 1 ? "s" : ""} du logement importée${c.sent > 1 ? "s" : ""} par le gestionnaire (de vraies photos, pas des captures d'écran), numérotée${c.sent > 1 ? "s" : ""} n°1 à n°${c.sent} dans l'ordre où tu les reçois. C'est une sélection : un espace absent de ces photos peut figurer dans la galerie publiée, ne le présente jamais comme absent de l'annonce.`;
+    return `COUVERTURE DES PHOTOS : ${c.sent} photo${c.sent > 1 ? "s" : ""} du logement importée${c.sent > 1 ? "s" : ""} par le gestionnaire (de vraies photos, pas des captures d'écran), numérotée${c.sent > 1 ? "s" : ""} n°1 à n°${c.sent} dans l'ordre où tu les reçois, qui est l'ordre d'import et pas forcément l'ordre de publication. C'est une sélection : un espace absent de ces photos peut figurer dans la galerie publiée, ne le présente jamais comme absent de l'annonce.`;
   }
   return `COUVERTURE DES PHOTOS : ${c.sent} capture${c.sent > 1 ? "s" : ""} d'écran importée${c.sent > 1 ? "s" : ""} par le propriétaire, dans l'ordre où il les a fournies. Elles peuvent ne montrer qu'une partie de l'annonce : un espace absent de ces captures n'est pas forcément absent de l'annonce.`;
 }

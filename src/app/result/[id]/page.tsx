@@ -3,6 +3,7 @@ import Link from "next/link";
 import { coverageNote } from "@/lib/photoCoverage";
 import { notFound } from "next/navigation";
 import { getAnalysis } from "@/lib/store";
+import { getAnalysisForViewer, isProReport } from "@/lib/b2b/reportPrivacy";
 import { resolveImageUrls } from "@/lib/images";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { verdictFor } from "@/lib/utils";
@@ -75,7 +76,9 @@ export default async function ResultPage({
   const { id } = await params;
   const sp = await searchParams;
 
-  const analysis = await getAnalysis(id);
+  // A Conciergerie report is private to its owner (lib/b2b/reportPrivacy.ts):
+  // for anyone else it does not exist, photos included (no signed URL is made).
+  const analysis = await getAnalysisForViewer(id);
   if (!analysis) notFound();
 
   const images = await resolveImageUrls(analysis.images);
@@ -157,7 +160,7 @@ export default async function ResultPage({
   // B2B (Conciergerie) report: made from a portfolio property. Its own
   // header (platform, property, date, what was analysed) and none of the B2C
   // goal prompt, sharing, re-test or promo blocks. Every B2C report: false.
-  const pro = Boolean(analysis.property_id || analysis.batch_item_id);
+  const pro = isProReport(analysis);
   const property = pro && analysis.property_id && analysis.email ? await getProperty(analysis.property_id, analysis.email).catch(() => null) : null;
   const listingTitle = displayListingTitle(analysis.result);
   const goalMode = personal?.mode ?? null;
@@ -235,6 +238,7 @@ export default async function ResultPage({
           photoCount={analysis.result.photo_coverage?.sent ?? images.length}
           descriptionLength={property?.manualDescription ? property.manualDescription.length : null}
           sources={analysis.result.information_sources ?? null}
+          checks={analysis.result.pro_checks ?? null}
         />
       ) : (
       <ListingContext
@@ -374,7 +378,7 @@ export default async function ResultPage({
               case "description":
                 return <DescriptionSection key={section} result={report} pro={pro} />;
               case "photos":
-                return <PhotoGrid key={section} result={report} images={images} />;
+                return <PhotoGrid key={section} result={report} images={images} pro={pro} />;
               case "questions":
                 return <GuestQuestions key={section} result={report} />;
             }

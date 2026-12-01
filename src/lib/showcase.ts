@@ -20,6 +20,9 @@ async function getRecentScores(limit = 24): Promise<number[]> {
   const { data } = await supabase
     .from("analyses")
     .select("overall_score")
+    // Conciergerie reports are private (lib/b2b/reportPrivacy.ts): not even their score.
+    .is("property_id", null)
+    .is("batch_item_id", null)
     .order("created_at", { ascending: false })
     .limit(limit);
   return (data ?? []).map((row) => row.overall_score);

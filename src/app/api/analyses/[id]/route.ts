@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteAnalysis, getAnalysis, updateAnalysisInput } from "@/lib/store";
+import { deleteAnalysis, updateAnalysisInput } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { updateAnalysisInputSchema } from "@/lib/validation";
 import { EDIT_TOKEN_HEADER, isValidEditToken } from "@/lib/analysisEditToken";
 import { normalizeEmail } from "@/lib/access/accessStore";
@@ -35,7 +36,7 @@ const forbidden = () =>
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const analysis = await getAnalysis(id);
+  const analysis = await getAnalysisForViewer(id);
   if (!analysis) {
     return NextResponse.json({ error: "Analyse introuvable." }, { status: 404, headers: NO_STORE });
   }
@@ -46,7 +47,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const analysis = await getAnalysis(id);
+  const analysis = await getAnalysisForViewer(id);
   if (!analysis) {
     return NextResponse.json({ error: "Analyse introuvable." }, { status: 404, headers: NO_STORE });
   }

@@ -59,7 +59,7 @@ export function DescriptionSection({ result, pro = false }: { result: AnalysisRe
         {pro && review && (
           ready ? (
             <p className="mt-3 text-[13px] font-medium text-[#2c6b45]" data-description-ready>
-              Prête à publier : elle ne reprend que des informations présentes dans ton texte.
+              Aucune incohérence détectée par les contrôles automatiques. Une relecture humaine reste nécessaire avant publication : ces contrôles ne garantissent pas que tout est exact.
             </p>
           ) : (
             <div className="mt-3 rounded-xl bg-[#fbeee0] px-4 py-3 text-[13px] text-[#94531a]" data-description-review>

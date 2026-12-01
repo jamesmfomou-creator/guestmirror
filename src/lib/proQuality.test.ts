@@ -9,7 +9,9 @@ import {
   filterProTitles,
   findContradictions,
   isNonIssue,
+  isRedundantPhoto1First,
   reviewDescription,
+  reviewTitles,
   type ProSources,
 } from "@/lib/proQuality";
 import type { AnalysisResult } from "@/lib/types";
@@ -122,5 +124,59 @@ describe("a suspicion of generated image is never counted as hedged when it is a
     expect(c("La photo n°2 semble générée : vérifie qu'elle montre bien ce logement.")).toBe(0);
     expect(c("Est-ce une photo d'illustration ?")).toBe(0);
     expect(c("Espace extérieur généreux avec pergola.")).toBe(0);
+  });
+});
+
+describe("unreliable recommendations are masked or flagged (review of 2026-12-01)", () => {
+  it("Abritel: the priority saying the pergola is in no photo is masked, the first impression gets a warning", () => {
+    const { result, checks } = applyProQuality(R.abritel, src("abritel"));
+    expect(checks.masked).toEqual([expect.objectContaining({ section: "top_priorities", reason: expect.stringContaining("« pergola »") })]);
+    expect(result.top_priorities.some((p) => /aucune des 4 photos/.test(p.title))).toBe(false);
+    expect(result.top_priorities.map((p) => p.rank)).toEqual(result.top_priorities.map((_, i) => i + 1));
+    expect(checks.warnings).toEqual([expect.objectContaining({ kind: "contradiction", target: "first_hesitation" })]);
+  });
+  it("Airbnb: 'put photo n°1 first' (already first) is masked, a conditional version is kept", () => {
+    const { result, checks } = applyProQuality(R.airbnb, src("airbnb"));
+    expect(checks.masked).toEqual([expect.objectContaining({ section: "action_plan" })]);
+    expect(result.action_plan.some((a) => /photo n°1 \(vue balcon\/mer\) en premier/.test(a))).toBe(false);
+    expect(isRedundantPhoto1First("Si elle n'est pas déjà ta couverture, mets la photo n°1 en premier.")).toBe(false);
+    expect(isRedundantPhoto1First("Mets la photo n°12 en premier.")).toBe(false);
+  });
+  it("Booking: a doubtful photo proposed as cover gets a warning", () => {
+    const { checks } = applyProQuality(R.booking, src("booking"));
+    expect(checks.warnings).toEqual([expect.objectContaining({ kind: "doubtful_cover", target: "photo_order", message: expect.stringContaining("photo n°2") })]);
+    expect(checks.masked).toEqual([]);
+  });
+});
+
+describe("legitimate rewording is not flagged", () => {
+  const s = (description: string): ProSources => ({ platform: "abritel", title: "", description });
+  it.each([
+    ["Grand séjour lumineux.", "Un séjour spacieux et lumineux."],
+    ["Quartier tranquille.", "Un quartier calme."],
+    ["Appartement face à la mer.", "Appartement avec vue sur la mer."],
+    ["Stationnement gratuit dans la rue.", "Parking gratuit dans la rue."],
+    ["Connexion internet incluse.", "Wifi inclus."],
+    ["Draps et serviettes fournis.", "Linge fourni."],
+    ["Couchage pour deux personnes, au troisième étage.", "Couchage pour 2 personnes, au 3e étage."],
+    ["Arrivée à 16 h.", "Arrivée à partir de 16h00."],
+    ["Boulangerie et marché à pied.", "Commerces accessibles à pied."],
+  ])("%s → %s", (owner, proposed) => {
+    expect(reviewDescription(proposed, s(owner))).toEqual({ unverifiedTerms: [], unverifiedNumbers: [], register: "ok" });
+  });
+  it("a visual feature the AI listed as visible on a photo is accepted, a non-visual one is not", () => {
+    const visible = ["Photo n°1 : balcon avec deux fauteuils et vue sur la mer"];
+    expect(reviewDescription("Un balcon avec vue mer.", s("Studio."), visible).unverifiedTerms).toEqual([]);
+    expect(reviewDescription("Wifi et climatisation.", s("Studio."), ["Photo n°2 : climatiseur au mur"]).unverifiedTerms).toEqual(["climatisation", "wifi"]);
+  });
+  it("'télé' never matches 'téléphone'", () => {
+    expect(reviewDescription("Sans téléphone fixe.", s("Studio.")).unverifiedTerms).toEqual([]);
+  });
+});
+
+describe("suggested titles are checked like the description", () => {
+  it("a capacity the owner never wrote is flagged ('pour 6'), a faithful title is not", () => {
+    const r = reviewTitles(["Maison de village pour 6, terrasse", "Maison 3 chambres, terrasse, plage"], src("abritel"));
+    expect(r).toEqual([{ title: "Maison de village pour 6, terrasse", terms: [], numbers: ["6"] }]);
   });
 });

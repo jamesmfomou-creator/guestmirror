@@ -66,3 +66,16 @@ describe("photos imported for a property are not screenshots", () => {
     expect(coverageNote(screenshotCoverage(3))).toBe("Analyse réalisée sur les 3 captures que tu as importées."); // B2C unchanged
   });
 });
+
+describe("pro rules added after the 2026-12-01 review", () => {
+  it("photo order, presence vs ownership, three kinds of absence, no artificial defects, 3 titles in bounds", () => {
+    const s = String(buildAnalysisRequest({ images: [img], input, platform: "abritel", textSource: "manual", pro: true }).system);
+    expect(s).toContain("pas forcément leur ordre de publication");
+    expect(s).toContain("Présence et appartenance");
+    expect(s).toContain("Trois absences à ne jamais confondre");
+    expect(s).toContain("ne cherche pas de défauts artificiels");
+    expect(s).toContain("au moins 3 titres différents");
+    const user = JSON.stringify(buildAnalysisRequest({ images: [img], input, platform: "abritel", textSource: "manual", pro: true, photoCoverage: uploadedPhotosCoverage(1) }).messages[0].content);
+    expect(user).toContain("pas forcément l'ordre de publication");
+  });
+});
