@@ -24,6 +24,7 @@
 
 import { PLATFORM_CRITERIA, type AnalysisPlatform } from "@/lib/platformCriteria";
 import { titleCharCount } from "@/lib/titles";
+import { titleTarget } from "@/lib/proRules";
 import type { AnalysisResult } from "@/lib/types";
 
 export interface ProSources {
@@ -461,7 +462,10 @@ export function applyProQuality<T extends Partial<AnalysisResult>>(result: T, so
   const fallbackTitles: string[] = [];
   if (aiTitles.length < 3) {
     const taken = new Set(aiTitles.map(titleKey));
-    const candidates = filterProTitles(factualTitleCandidates(sources), sources.platform, current).titles;
+    // Shortest-risk first: candidates within the margin asked to the model (e.g. 35 for Abritel's 40), then the rest.
+    const target = titleTarget(PLATFORM_CRITERIA[sources.platform].titleMaxLength);
+    const valid = filterProTitles(factualTitleCandidates(sources), sources.platform, current).titles;
+    const candidates = [...valid.filter((c) => titleCharCount(c) <= target), ...valid.filter((c) => titleCharCount(c) > target)];
     for (const c of candidates) {
       if (aiTitles.length + fallbackTitles.length >= 3) break;
       if (taken.has(titleKey(c)) || reviewTitles([c], sources).length > 0) continue;

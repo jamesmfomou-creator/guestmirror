@@ -53,10 +53,14 @@ describe("dbBudget fails closed", () => {
 
 // analyzeListing with a budget, the Anthropic SDK replaced by a fake (no network, no cost).
 const create = vi.fn();
+const clientOptions: { maxRetries?: number }[] = [];
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const real = await importOriginal<typeof import("@anthropic-ai/sdk")>();
   class FakeAnthropic {
-    messages = { create };
+    messages = { create: (...a: unknown[]) => create(this.opts.maxRetries, ...a) };
+    constructor(public opts: { maxRetries?: number }) {
+      clientOptions.push(opts);
+    }
   }
   return { ...real, default: Object.assign(FakeAnthropic, real.default) };
 });
@@ -125,6 +129,20 @@ describe("analyzeListing never calls the model without a reservation", () => {
     const { budget, log } = recorder();
     await expect(analyzeListing(params(budget))).rejects.toBeTruthy();
     expect(log).toEqual([expect.stringMatching(/^reserve:/), "settle:unknown"]);
+  });
+  it("budgeted calls are never retried by the SDK (each retry must reserve its own budget); B2C keeps its SDK retry", async () => {
+    const { analyzeListing } = await loadAi();
+    create.mockResolvedValueOnce(toolMessage(valid));
+    await analyzeListing(params(recorder().budget));
+    expect(create.mock.calls[0][0]).toBe(0);
+    const b2cInput: Record<string, unknown> = { ...valid };
+    delete b2cInput.information_sources;
+    create.mockResolvedValueOnce(toolMessage(b2cInput));
+    const b2c: Record<string, unknown> = { ...params({} as AiBudget) };
+    delete b2c.pro;
+    delete b2c.budget;
+    await analyzeListing(b2c as never);
+    expect(create.mock.calls[1][0]).toBe(1);
   });
   it("without a budget (every B2C call) nothing is reserved", async () => {
     const { analyzeListing } = await loadAi();

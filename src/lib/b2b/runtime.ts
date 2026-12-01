@@ -12,7 +12,7 @@ import { dbBudget, pricesFromEnv, windowStart, type AiBudget } from "@/lib/aiBud
 export function b2bBudget(): AiBudget {
   const raw = process.env.AI_BUDGET_USD;
   const cap = raw !== undefined && raw.trim() !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
-  return dbBudget({ scope: "b2b", cap, since: windowStart(process.env.AI_BUDGET_WINDOW), prices: pricesFromEnv() }, async (fn, args) => {
+  return dbBudget({ scope: process.env.AI_BUDGET_SCOPE?.trim() || "b2b", cap, since: windowStart(process.env.AI_BUDGET_WINDOW), prices: pricesFromEnv() }, async (fn, args) => {
     const admin = getSupabaseAdmin();
     if (!admin) return { data: null, error: { message: "database not configured" } };
     const { data, error } = await admin.rpc(fn as never, args as never);

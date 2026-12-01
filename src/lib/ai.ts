@@ -534,6 +534,17 @@ const APP_MAX_RETRIES = 1;
 const MAX_OUTPUT_TOKENS = 10_000;
 
 let anthropicClient: Anthropic | null = null;
+// Budgeted (B2B) calls: no SDK-level retry. A retried request runs under the
+// SAME budget reservation, and a request that timed out on our side may still
+// have been completed and billed: every retry must reserve its own budget,
+// which the B2B engine does (transient errors are requeued, lib/b2b/engine.ts).
+let budgetedClient: Anthropic | null = null;
+function getBudgetedClient() {
+  if (!budgetedClient) {
+    budgetedClient = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: AI_TIMEOUT_MS, maxRetries: 0 });
+  }
+  return budgetedClient;
+}
 function getClient() {
   if (!anthropicClient) {
     anthropicClient = new Anthropic({
@@ -767,7 +778,7 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
     }
     let response: Anthropic.Message;
     try {
-      response = await getClient().messages.create(request);
+      response = await (params.budget ? getBudgetedClient() : getClient()).messages.create(request);
     } catch (err) {
       // Unknown whether it was billed: the full reservation stays counted.
       if (budgetHandle) await params.budget!.settle(budgetHandle, null);

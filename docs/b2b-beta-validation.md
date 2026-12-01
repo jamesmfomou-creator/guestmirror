@@ -41,33 +41,50 @@
 
 ## 3. Budget de la validation finale
 
-Coût mesuré d'un appel B2B le 01/12 : 0,081 à 0,087 $ (≈ 16 000 tokens en entrée, 5 000 en sortie). Les règles ajoutées (5 titres, cohérence) ajoutent environ 500 tokens en entrée, soit environ +0,001 $.
+**Réservation par appel B2B** (`maxCallCostUsd`, borne stricte calculée sur la requête elle-même) : tout le texte compté à 1 token par caractère (notre prompt français mesure ~2,1 caractères par token), 3 200 tokens par photo (formule officielle ⌈l/28⌉ × ⌈h/28⌉ sur nos photos ≤ 1 568 px, soit ≤ 3 136), et les 10 000 tokens de sortie maximum. Résultat : 0,15 à 0,16 $ pour 3 ou 4 photos, 0,22 $ pour la plus grosse requête acceptée (10 photos, 8 000 caractères). Coût réel mesuré : 0,081 à 0,087 $. Tarif Claude Sonnet 5 vérifié sur la page des prix (01/12) : 2 $ / 10 $ par million de tokens, prix standard.
 
-| Poste | Appels | Prévu | Pire cas (1 nouvel essai par analyse) |
+**Nouvelles tentatives** : un appel B2B n'est jamais retenté par le SDK (un appel expiré peut avoir été facturé) ; chaque nouvelle tentative (relance du moteur, nouvel essai de validation) réserve son propre budget. Un appel échoué, expiré ou interrompu reste compté au maximum (la page des prix ne dit pas si une erreur est facturée).
+
+**Période** : `AI_BUDGET_WINDOW=month` (mois civil UTC). Le registre ne contient que les appels faits depuis le garde-fou : les ≈ 0,58 $ déjà dépensés sur l'espace de préproduction n'y sont pas. Avant l'essai, inscrire le montant réel lu dans la console Anthropic avec `scripts/b2b-validation/opening-balance.mjs <montant> b2b --approved`. Les lignes de la simulation locale ont été supprimées ; les tests locaux utilisent leur propre portée (`AI_BUDGET_SCOPE`).
+
+| Poste | Appels | Prévu | Pire cas réaliste (1 nouvel essai par analyse) |
 |---|---|---|---|
 | 3 annonces authentiques (B2B) | 3 | 0,26 $ | 0,52 $ |
-| Stabilité (1 analyse identique, B2B) | 1 | 0,09 $ | 0,17 $ |
-| Concurrence réelle (2 analyses B2C) | 2 | 0,17 $ | 0,34 $ |
-| **Total** | **6** | **≈ 0,52 $** | **≈ 1,03 $** |
+| Stabilité : 2e analyse identique de l'annonce Abritel (B2B) | 1 | 0,09 $ | 0,17 $ |
+| Concurrence réelle : 2 analyses B2C | 2 | 0,17 $ | 0,35 $ |
+| **Total** | **6** | **≈ 0,52 $** | **≈ 1,04 $** |
 
-Garanties : `AI_BUDGET_USD=0,70` sur la préproduction plafonne la partie B2B (pire cas 0,69 $), les 2 analyses B2C ne peuvent pas dépasser 4 appels (≈ 0,34 $). Le solde restant (≈ 0,42 $, non confirmé) ne suffit pas : **porter la limite de l'espace de travail Anthropic de préproduction à au moins 1,50 $ au total** (limite stricte, dernier rempart), ou réduire le protocole (sans la partie B2C réelle : ≈ 0,35 $ prévu, 0,69 $ au pire).
+**Plafonds proposés** : limite de l'espace Anthropic de préproduction à 2 $ au total (dernier rempart, fixé par toi) ; `AI_BUDGET_USD` = solde d'ouverture réel + 0,80 $ (la partie B2B ne peut pas dépasser 0,80 $ de nouvelles dépenses). Le B2C n'est pas limité par le registre (le B2C ne change pas) : 2 analyses, au plus 4 appels facturés dans le pire cas réaliste. Total au pire réaliste : 0,58 + 0,80 + 0,35 ≈ 1,73 $ < 2 $. Seul un cas extrême (chaque appel B2C expiré puis facturé et retenté par le SDK) pourrait dépasser : la limite de l'espace l'arrêterait.
 
 ## 4. Protection du B2C : concurrence
 
-**Simulé (fait le 01/12, sans coût)** : serveur local, base de test, modèle remplacé par `scripts/mock-anthropic` (latence 10 à 20 s, 15 % de 429, 5 % de 529), plafond B2B à 0,70 $. 2 comptes Conciergerie × 4 logements et 2 vagues de 6 analyses B2C.
+**Simulé n°1 (fait le 01/12, sans coût)** : serveur local, base de test, modèle remplacé par `scripts/mock-anthropic` (latence 10 à 20 s, 15 % de 429, 5 % de 529), plafond B2B à 0,70 $. 2 comptes Conciergerie × 4 logements et 2 vagues de 6 analyses B2C.
 
 - B2B : jamais plus de 2 analyses par compte ni 4 au total ; 6 terminées (dont une après un 429, 2e tentative), 2 refusées par le plafond (`ai_budget_exhausted`, aucun crédit) ; 6 crédits pour 6 rapports ; 7 réservations, toutes réglées (le double 429 compté en entier).
 - B2C : 11/12 réussies, 12 à 20 s (= la latence simulée : pas d'attente ajoutée par le B2B) ; 1 échec propre (`ai_rate_limited` après deux 429 injectés) ; le plafond B2B atteint n'a aucun effet sur le B2C.
-- Non couvert par la simulation : les délais d'expiration (110 s par appel), les limites de débit réelles du compte Anthropic.
+- Non couvert par cette première simulation : les délais d'expiration, couverts par la seconde.
+
+**Simulé n°2 (fait le 01/12, sans coût), 16/16** : expiration de 110 s (B2B : relancé à la 2e tentative, sans nouvel essai du SDK, l'appel expiré compté en entier ; B2C : comportement inchangé, le SDK retente et répond en 122 s) ; échec permanent (3 tentatives, échec, aucun rapport, aucun crédit, réservation de crédit libérée) ; serveur arrêté en plein appel (élément repris après 6 min, un seul rapport, un seul crédit, l'appel interrompu reste compté au maximum) ; 7 appels B2B = 7 réservations ; aucun élément pris par un autre processus.
+
+**Le cron de préproduction ne lit plus la file** : `B2B_MODE=off` en dehors des essais (réponse `{"mode":"off"}`), intégration 21/21 deux fois de suite, simulation sans aucun `no_access`. Pendant l'essai réel il repasse en `beta` : aucun test local ne doit tourner (le script d'essai refuse de démarrer si la file contient déjà un élément).
 
 **Réel (minimum nécessaire)** : 2 analyses B2C pendant le lot authentique de la section 2 (2 analyses B2B simultanées), soit **2 appels de plus**. Mesures : durée de chaque appel, en-têtes de limite de débit, aucun 429. En production la clé est partagée : la bêta (3 à 5 conciergeries, au plus 6 analyses B2B simultanées) doit rester sous la limite de débit du compte, à vérifier dans la console Anthropic (limites du niveau du compte).
 
-## 5. Conditions du GO bêta privée
+## 5. Procédure de l'essai réel (préparée, non lancée)
+
+1. Données : remplir `scripts/b2b-validation/manifest.example.json` (copie), puis `node scripts/b2b-validation/import.mjs <manifest> ` (vérification seule : 3 plateformes, autorisation, textes, 4 à 10 photos, **aucune photo commune à deux logements**), puis `--import` sur le serveur local en mode simulé (aucune analyse).
+2. Budget : tu vérifies la dépense réelle dans la console et relèves la limite de l'espace à 2 $ ; j'inscris le solde d'ouverture.
+3. Préproduction : worktree sur le dernier commit, `DEMO_MODE=false`, `B2B_MODE=beta`, `AI_BUDGET_USD`, `AI_BUDGET_WINDOW=month`, `EMAIL_DELIVERY_DISABLED=1`, `AIRBNB_AUTO_FETCH_DISABLED=1`, redéploiement, contrôle d'isolation (`stgprep`) et de confidentialité.
+4. Essai : `node scripts/b2b-validation/run-staging.mjs <manifest.imported.json> --approved` (les 6 analyses).
+5. Retour : `DEMO_MODE=true`, `B2B_MODE=off`, redéploiement, contrôle du mode simulé sans IA.
+6. Comparaison : `node scripts/b2b-validation/report.mjs <manifest.imported.json>` (données d'origine, recommandations, titres proposés / composés / écartés avec raison, informations potentiellement inventées, contradictions et masquages, coût réel et réservations, durées, stabilité).
+
+## 6. Conditions du GO bêta privée
 
 - [ ] Données authentiques autorisées reçues (section 2)
 - [ ] Limite Anthropic de préproduction relevée, coût validé par toi
 - [ ] Test authentique : critères de la section 2 atteints (dont stabilité et titres Abritel)
 - [ ] Concurrence réelle : 2 B2C pendant le lot, 0 refus 429
-- [ ] Règles Booking.com confirmées dans un vrai extranet (description générée, règles du nom)
-- [ ] Production, avec ton accord : sauvegarde, migrations 0016 à 0020, `B2B_MODE=off`, `CRON_SECRET`, `AI_BUDGET_USD` (budget mensuel B2B), plafond quotidien, puis fusion et déploiement, contrôles B2C, cron « off »
+- [ ] Règles Booking.com confirmées dans un vrai extranet (description générée, règles du nom) : pages d'aide partenaire refusées en lecture automatique (403), règles affichées comme « à vérifier », jamais comme officielles
+- [ ] Production, avec ton accord : sauvegarde, migrations 0016 à 0020, `B2B_MODE=off`, `CRON_SECRET`, `AI_BUDGET_USD` (budget mensuel B2B : sans lui, aucune analyse B2B réelle n'est possible), plafond quotidien, puis fusion et déploiement, contrôles B2C, cron « off »
 - [ ] Comptes bêta, puis `B2B_MODE=beta` ; suivi hebdomadaire : coûts du registre, titres écartés, masquages, contradictions

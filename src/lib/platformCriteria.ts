@@ -68,10 +68,12 @@ export const PLATFORM_CRITERIA: Record<AnalysisPlatform, PlatformCriteria> = {
     titleMaxLength: 60,
     titleMinLength: 1,
     titleRule: { kind: "editorial", text: "Booking.com ne publie pas de longueur maximale pour le nom de l'établissement : GuestMirror conseille 60 caractères au plus pour qu'il reste lisible." },
+    // Not confirmed: Booking.com's partner help refuses automated reading
+    // (403); these come from search-result excerpts of those pages only.
     descriptionNote:
-      "Sur Booking.com, la description de l'établissement est rédigée automatiquement à partir des informations saisies dans l'extranet : tu peux seulement demander la correction d'une erreur (onglet Établissement, « Voir vos descriptions »). Le texte proposé ici est destiné à ton profil d'hôte (rubrique « Votre profil » : l'établissement, le quartier).",
+      "À vérifier dans ton extranet (règle non confirmée par GuestMirror) : d'après l'aide partenaire de Booking.com, la description de l'établissement est rédigée automatiquement à partir des informations de l'extranet, et seule la correction d'une erreur peut être demandée. Le texte proposé ici peut alors servir à ton profil d'hôte (l'établissement, le quartier) ; si ton extranet te laisse modifier la description, il peut aussi servir de description.",
     titleNote:
-      "Le nom se modifie dans l'extranet (Établissement, Infos générales). Booking.com peut le refuser (symboles comme les guillemets, astérisques ou @, majuscules continues, nom trompeur) et rétablit alors l'ancien nom.",
+      "À vérifier dans ton extranet (règle non confirmée par GuestMirror) : d'après l'aide partenaire de Booking.com, le nom se modifie dans les informations générales de l'établissement et peut être refusé (symboles comme les guillemets, astérisques ou @, majuscules continues, nom trompeur).",
   },
   abritel: {
     id: "abritel",
@@ -137,8 +139,8 @@ function criteriaBlock(p: PlatformCriteria): string {
 - Description : le voyageur Booking.com cherche surtout des informations concrètes. Vérifie si le texte fourni dit clairement : le type de logement et sa configuration (pièces, couchages), ce qui le distingue réellement, l'emplacement et l'accès (transports, stationnement) s'ils sont mentionnés, et le déroulé de l'arrivée s'il est mentionné. Si une de ces informations manque dans le texte fourni, dis qu'elle n'apparaît pas dans le texte reçu (elle peut figurer ailleurs sur la page, par exemple dans la liste des équipements), sans affirmer qu'elle manque sur Booking.com.
 - Coordonnées : le contenu Booking.com ne doit contenir ni téléphone, ni e-mail, ni site web, ni lien externe. Si tu en vois dans le texte fourni, signale-le comme une priorité ; s'il n'y en a pas, n'en parle pas.
 - N'écris jamais qu'une règle de la plateforme est respectée : ne signale que ce qui pose problème.
-- Description : sur Booking.com, la description de l'établissement est générée par Booking.com à partir des informations saisies dans l'extranet ; le partenaire ne peut que demander la correction d'une erreur. Le texte reçu est donc cette description générée. Dans "description_analysis.issues", signale ce qui y est faux, ambigu ou peu clair pour un voyageur, et recommande de faire corriger une information erronée auprès de Booking.com ou de compléter les informations de l'extranet ; ne demande jamais de réécrire cette description.
-- "description_analysis.improved_description" : un texte pour la présentation du profil de l'hôte (l'établissement et le quartier), factuel, en courts paragraphes, sans coordonnées, sans promesse non vérifiable, sans rien inventer.
+- Description : d'après l'aide partenaire de Booking.com (information non confirmée, ne la présente jamais comme une règle officielle), la description de l'établissement est souvent générée par Booking.com à partir des informations saisies dans l'extranet, le partenaire pouvant demander la correction d'une erreur. Le texte reçu peut donc être cette description générée. Dans "description_analysis.issues", signale ce qui y est faux, ambigu ou peu clair pour un voyageur, et recommande de compléter ou corriger les informations de l'extranet (c'est le gestionnaire qui les saisit), sans affirmer qu'une rubrique est ou n'est pas modifiable.
+- "description_analysis.improved_description" : un texte factuel en courts paragraphes, utilisable pour le profil de l'hôte (l'établissement et le quartier) ou comme description si l'extranet le permet, sans coordonnées, sans promesse non vérifiable, sans rien inventer.
 - Ne mentionne JAMAIS : Genius, Partenaire Préféré, programme de visibilité, commission, taux de conversion, classement ou "algorithme" de Booking.com.`;
   }
   return `GRILLE ABRITEL (prioritaire sur toute habitude propre à d'autres plateformes) :

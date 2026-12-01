@@ -11,8 +11,12 @@
 //   AI_BUDGET_USD         cap in dollars for the window (required for B2B real AI)
 //   AI_BUDGET_WINDOW      "month" (default, calendar month UTC), "day", or an
 //                         ISO timestamp (a test run counted from that instant)
+//   AI_BUDGET_SCOPE       ledger scope (default "b2b"); local load tests use their own
 //   AI_PRICE_INPUT_PER_MTOK / AI_PRICE_OUTPUT_PER_MTOK   default 2 / 10 $
-//                         (Claude Sonnet 5, checked 30/11/2026)
+//                         (Claude Sonnet 5, pricing page read 01/12/2026: the
+//                         introductory price became the standard price)
+// Calls that fail are counted at their full reservation: Anthropic's pricing
+// page does not say whether an error or a timed-out request is billed.
 
 export class AiBudgetError extends Error {
   constructor(public code: "ai_budget_exhausted" | "ai_budget_unavailable", message: string) {
@@ -54,24 +58,35 @@ export function callCostUsd(usage: { inputTokens: number; outputTokens: number }
 }
 
 /**
- * Upper bound of one call's cost, from the request itself: text at 2
- * characters per token (French text runs at ~3.5), 2,000 tokens per image
- * (a resized listing photo is ~1,600), 2,000 for the tool definition, and
- * the full max_tokens of output. Real B2B calls (2026-12-01): 15.4k-17.2k
- * input tokens for 3-4 photos and ~5k output, i.e. 0.08-0.09 $; this bound
- * gives ~0.14 $.
+ * Upper bound of one call's cost, from the request itself, meant to hold for
+ * ANY input the B2B forms accept (10 photos, title 300 and description 8,000
+ * characters, lib/b2b/validation.ts):
+ *  - all text (system prompt, tool schema, message with the owner's title
+ *    and description): 1 token per character. Measured on the real calls of
+ *    2026-12-01, our French prompt runs at ~2.1 characters per token, so a
+ *    "half the characters" rule would leave almost no margin; one token per
+ *    character is a safe ceiling for any ordinary text;
+ *  - 3,200 tokens per image: Anthropic counts ceil(w/28) x ceil(h/28)
+ *    visual tokens (vision docs, read 01/12/2026) and ours are resized to at
+ *    most 1,568 x 1,568 px (lib/imageOptimize.ts), i.e. at most 56 x 56 =
+ *    3,136, whatever further downscaling Anthropic applies;
+ *  - the full max_tokens of output.
+ * Real B2B calls (2026-12-01): 15.4k-17.2k input tokens for 3-4 photos and
+ * ~5k output, i.e. 0.08-0.09 $; this bound gives 0.16-0.22 $ (0.22 $ for the
+ * largest request the forms accept).
  */
 export function maxCallCostUsd(request: { max_tokens: number; system?: unknown; messages: unknown[]; tools?: unknown[] }, p: Prices): number {
-  let chars = JSON.stringify(request.system ?? "").length + JSON.stringify(request.tools ?? []).length;
+  const instructionChars = JSON.stringify(request.system ?? "").length + JSON.stringify(request.tools ?? []).length;
+  let messageChars = 0;
   let images = 0;
   for (const m of request.messages as { content: unknown }[]) {
     const parts = Array.isArray(m.content) ? m.content : [m.content];
     for (const part of parts as { type?: string; text?: string }[]) {
       if (part && part.type === "image") images++;
-      else chars += JSON.stringify(part ?? "").length;
+      else messageChars += typeof part?.text === "string" ? part.text.length : JSON.stringify(part ?? "").length;
     }
   }
-  const inputTokens = Math.ceil(chars / 2) + images * 2000 + 2000;
+  const inputTokens = instructionChars + messageChars + images * 3200;
   return callCostUsd({ inputTokens, outputTokens: request.max_tokens }, p);
 }
 

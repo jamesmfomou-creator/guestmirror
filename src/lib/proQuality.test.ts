@@ -18,6 +18,7 @@ import {
   type ProSources,
 } from "@/lib/proQuality";
 import type { AnalysisResult } from "@/lib/types";
+import { titleCharCount } from "@/lib/titles";
 
 const src = (platform: "airbnb" | "booking" | "abritel"): ProSources => ({ platform, ...sources[platform] });
 const R = { airbnb, booking, abritel } as unknown as Record<string, AnalysisResult>;
@@ -259,5 +260,45 @@ describe("coherence: cover advice, order and declared facts", () => {
     expect(result.information_sources?.declared).toEqual(["Appartement de 55 m²"]);
     expect(result.information_sources?.to_confirm).toEqual(["Climatisation dans le séjour"]);
     expect(checks.movedToConfirm).toEqual(["Climatisation dans le séjour"]);
+  });
+});
+
+describe("Abritel title bounds, exact limits (20 to 40 characters)", () => {
+  // Built from real words so the count is unambiguous (titleCharCount counts code points, spaces included).
+  const make = (n: number) => {
+    const base = "Maison de village avec terrasse couverte et grand jardin calme";
+    return base.slice(0, n).replace(/\s$/, "x");
+  };
+  it.each([
+    [19, "too_short"],
+    [20, null],
+    [39, null],
+    [40, null],
+    [41, "too_long"],
+  ])("%i characters → %s", (n, expected) => {
+    const t = make(n as number);
+    expect(titleCharCount(t)).toBe(n);
+    expect(titleRejection(t, "abritel")).toBe(expected);
+  });
+  it("« Maison de village avec terrasse couverte » is exactly 40 characters: accepted", () => {
+    expect(titleCharCount("Maison de village avec terrasse couverte")).toBe(40);
+    expect(titleRejection("Maison de village avec terrasse couverte", "abritel")).toBeNull();
+  });
+  it("accents count as one character each", () => {
+    expect(titleCharCount("Maison à côté de la plage, très prisée")).toBe(38);
+  });
+  it("fallback titles: all within 20-40, distinct, factual, and the margin (≤ 35) is used first", () => {
+    for (const r of [R.abritel]) {
+      const { result, checks } = applyProQuality(r, src("abritel"));
+      const fb = checks.fallbackTitles ?? [];
+      expect(fb.length).toBe(3);
+      for (const t of fb) {
+        expect(titleCharCount(t)).toBeGreaterThanOrEqual(20);
+        expect(titleCharCount(t)).toBeLessThanOrEqual(40);
+        expect(reviewTitles([t], src("abritel"))).toEqual([]);
+      }
+      expect(fb.every((t) => titleCharCount(t) <= 35)).toBe(true);
+      expect(new Set(result.title_analysis.suggested_titles.map(titleKey)).size).toBe(result.title_analysis.suggested_titles.length);
+    }
   });
 });
