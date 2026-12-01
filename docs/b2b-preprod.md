@@ -71,3 +71,14 @@ Projet `guestmirror-staging` créé (aucun abonnement ajouté : pas de frais par
 - La base de test est partagée : ne pas lancer de tests locaux pendant que la préproduction tourne en IA réelle (son cron traiterait aussi les lots locaux), et le plafond quotidien compte tous les lots de la base de test du jour.
 
 Résultats : 20 logements lancés navigateur fermé, terminés en 11,9 min avec 3 autres comptes en parallèle ; jamais plus de 2 analyses par compte ni 6 au total ; 0 doublon ; 1 crédit par rapport ; reprise d'un élément interrompu par le vrai cron (tentative 2) ; réservation expirée libérée, réservation active protégée ; isolation des comptes ; B2C sous charge : landing 74-81 ms (au repos 84-208 ms), analyse B2C simulée 2,8 s en moyenne (au repos 3,1 s).
+
+## Essai en IA réelle (01/12/2026, avec accord)
+
+Clé Anthropic dédiée (espace de travail limité à 1 $), clé Resend dédiée (Sending access guestmirror.fr), expéditeur `GuestMirror Préprod <james@guestmirror.fr>` sur le projet staging uniquement. 3 annonces fictives (Airbnb, Booking.com, Abritel), photos sous licence Unsplash gratuite.
+
+- 3 rapports produits en 3 min 08 s, 3 crédits consommés (1 par rapport), 0 doublon, 1 seul e-mail (`notified_at` 1 s après la fin du lot).
+- 4 appels Claude Sonnet 5 : Airbnb 13,4k/5,1k tokens, Booking 13,8k/5,5k, Abritel 2 × (15,1k/4,9k puis 5,3k) ; coût calculé ≈ 0,32 $ (≈ 0,08 $ par appel).
+- Abritel : 1re réponse sans `overall_score` (variante « overall_score manquant » déjà connue, non réparable) → nouvel appel, coût doublé pour ce logement.
+- Booking : réponse réparée (champs en chaînes), puis échec non journalisé après la sauvegarde de la réponse IA (envoi des photos ou création du rapport) ; la 2e tentative a réutilisé la réponse gardée, **sans nouvel appel IA ni double crédit**. Le moteur journalise désormais la cause (`[b2b] analysis failed item=…`).
+- Retour en `DEMO_MODE=true` puis redéploiement ; vérifié sans IA (une analyse B2C sur un lien inexistant renvoie le rapport de démonstration, score 43).
+- À noter : une variable modifiée sur Vercel ne s'applique qu'au déploiement suivant.

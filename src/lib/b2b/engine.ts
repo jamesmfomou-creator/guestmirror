@@ -194,6 +194,9 @@ export async function processClaimedItem(item: BatchItem, deps: EngineDeps): Pro
     ({ analysisId } = await deps.runAnalysis(content, `b2b:${item.id}`));
   } catch (err) {
     const code = (err as { code?: unknown })?.code;
+    // The cause must reach the logs: a bare "analysis_failed" after a kept AI
+    // answer (storage upload, analysis insert) was undiagnosable on staging.
+    console.error(`[b2b] analysis failed item=${item.id} attempt=${item.attempts}:`, err instanceof Error ? `${err.name}: ${err.message}`.slice(0, 300) : String(err).slice(0, 300));
     return fail(typeof code === "string" ? code.slice(0, 60) : "analysis_failed");
   }
 
