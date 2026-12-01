@@ -44,7 +44,7 @@ export interface DescriptionReview {
 }
 
 export interface ProWarning {
-  kind: "contradiction" | "doubtful_cover";
+  kind: "contradiction" | "doubtful_cover" | "order_mismatch";
   /** Where it applies: "summary", "first_hesitation", "photo_order". */
   target: string;
   message: string;
@@ -60,19 +60,23 @@ export interface MaskedItem {
 }
 
 export interface ProChecks {
-  version: 2;
+  version: 2 | 3;
   droppedTitles: number;
-  /** The titles dropped for being out of bounds, with their length (diagnosis only). */
-  droppedTitleList?: { title: string; length: number }[];
+  /** Every title not proposed, with its length and why (audit only): too_long, too_short, symbol, contact, all_caps, forbidden_word, duplicate, unverified. */
+  droppedTitleList?: { title: string; length: number; reason?: string }[];
+  /** Titles composed by GuestMirror from the owner's own words when fewer than 3 AI titles were usable. */
+  fallbackTitles?: string[];
   droppedIssues: number;
   description: DescriptionReview;
   /** True when the automatic checks found nothing to review (never a guarantee of exactness). */
   descriptionReady: boolean;
-  /** Suggested titles kept but stating something absent from the owner's text. */
+  /** AI titles stating something absent from the owner's text (not proposed, kept for audit). */
   titleReviews: { title: string; terms: string[]; numbers: string[] }[];
   contradictions: { field: string; element: string; photo: number }[];
   masked: MaskedItem[];
   warnings: ProWarning[];
+  /** "Declared" items the owner's text does not support, moved to "to confirm" (the AI's visual guess is never a confirmed fact). */
+  movedToConfirm?: string[];
   assertiveAiImageClaims: number;
 }
 
@@ -91,22 +95,126 @@ const wordRe = (stem: string, prefix = false) => new RegExp(`(^|[^${LETTER}])${s
 // Titles
 
 const SYMBOL = /\p{Extended_Pictographic}|[★☆♥❤✓✔•@*"«»]/u;
+// Abritel France ("Votre titre ne doit pas contenir", aide.abritel.fr, 01/12/2026): contact details,
+// discounts, emojis, capitals only, policies or rules, the word « privé ». The capitals and contact
+// rules apply everywhere.
+const CONTACT = /(\+?\d[\d .-]{7,}\d)|@|www\.|https?:|\.(fr|com|net)\b/i;
+const ABRITEL_FORBIDDEN = /(^|[^a-z])(privee?s?|remise|reduction|promo(tion)?|-\d+ ?%|\d+ ?% de)(?=[^a-z]|$)/;
 
-export function filterProTitles(titles: unknown[], platform: AnalysisPlatform, currentTitle?: string | null): { titles: string[]; dropped: number } {
+/** Key used to tell two titles apart: case, accents, punctuation and spacing ignored. */
+export function titleKey(t: string): string {
+  return fold(t).replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function allCaps(t: string): boolean {
+  const letters = t.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  return letters.length >= 4 && letters === letters.toUpperCase();
+}
+
+/** Why a title cannot be proposed on this platform (null: fine). Never shortens anything. */
+export function titleRejection(t: string, platform: AnalysisPlatform): string | null {
   const p = PLATFORM_CRITERIA[platform];
-  const seen = new Set<string>(currentTitle ? [fold(currentTitle.trim())] : []);
+  const n = titleCharCount(t);
+  if (n < p.titleMinLength) return "too_short";
+  if (n > p.titleMaxLength) return "too_long";
+  if (SYMBOL.test(t)) return "symbol";
+  if (CONTACT.test(t)) return "contact";
+  if (allCaps(t)) return "all_caps";
+  if (platform === "abritel" && ABRITEL_FORBIDDEN.test(fold(t))) return "forbidden_word";
+  return null;
+}
+
+export function filterProTitles(titles: unknown[], platform: AnalysisPlatform, currentTitle?: string | null): { titles: string[]; dropped: number; rejected: { title: string; length: number; reason: string }[] } {
+  const seen = new Set<string>(currentTitle ? [titleKey(currentTitle)] : []);
   const out: string[] = [];
+  const rejected: { title: string; length: number; reason: string }[] = [];
   for (const raw of titles) {
     if (typeof raw !== "string") continue;
     const t = raw.replace(/\s+/g, " ").trim();
-    const n = titleCharCount(t);
-    if (n < p.titleMinLength || n > p.titleMaxLength || SYMBOL.test(t)) continue;
-    const key = fold(t);
-    if (seen.has(key)) continue;
+    const why = titleRejection(t, platform);
+    if (why) {
+      rejected.push({ title: t, length: titleCharCount(t), reason: why });
+      continue;
+    }
+    const key = titleKey(t);
+    if (seen.has(key)) {
+      rejected.push({ title: t, length: titleCharCount(t), reason: "duplicate" });
+      continue;
+    }
     seen.add(key);
     out.push(t);
   }
-  return { titles: out, dropped: titles.length - out.length };
+  return { titles: out, dropped: titles.length - out.length, rejected };
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic fallback titles, built ONLY from what the owner wrote
+
+const TYPES = ["maison de village", "maison de vacances", "maison", "villa", "appartement", "studio", "gite", "chalet", "loft", "duplex", "mas", "bastide", "longere", "chambre d'hotes", "cabane", "roulotte"];
+const NUMBER_FR: Record<string, number> = { une: 1, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8 };
+// [label written in the title, folded pattern that must be in the owner's text]
+const FEATURES: [string, RegExp][] = [
+  ["piscine privative", /piscine privative/],
+  ["piscine", /(^|[^a-z])piscines?([^a-z]|$)/],
+  ["vue mer", /vue (sur la |sur )?mer|face a la mer/],
+  ["terrasse couverte", /terrasse couverte/],
+  ["terrasse", /(^|[^a-z])terrasses?([^a-z]|$)/],
+  ["balcon", /(^|[^a-z])balcons?([^a-z]|$)/],
+  ["jardin", /(^|[^a-z])jardins?([^a-z]|$)/],
+  ["plage à pied", /plage a pied|a deux pas de la plage|plage[^.]{0,40}a pied/],
+  ["parking", /(^|[^a-z])parking/],
+  ["climatisé", /climatis/],
+];
+
+function cap1(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** The words of `source` (original spelling) matching a folded pattern, for the type. */
+function originalSpelling(sourceRaw: string, folded: string): string | null {
+  const f = fold(sourceRaw);
+  const i = f.indexOf(folded);
+  return i < 0 ? null : sourceRaw.slice(i, i + folded.length);
+}
+
+export function factualTitleCandidates(sources: ProSources): string[] {
+  const raw = `${sources.title ?? ""}\n${sources.description ?? ""}`;
+  const f = fold(raw);
+  const typeKey = TYPES.find((t) => wordRe(t.replace(/'/g, "'")).test(f));
+  if (!typeKey) return [];
+  const typeLong = cap1((originalSpelling(raw, typeKey) ?? typeKey).toLowerCase());
+  const typeShort = cap1(typeLong.split(" ")[0]);
+  const types = [...new Set([typeLong, typeShort])];
+  const m = f.match(/(^|[^a-z0-9])(\d+|une|un|deux|trois|quatre|cinq|six|sept|huit) chambres?([^a-z]|$)/);
+  const bedrooms = m ? (/^\d+$/.test(m[2]) ? Number(m[2]) : NUMBER_FR[m[2]]) : null;
+  const rooms = bedrooms && bedrooms > 1 ? `${bedrooms} chambres` : null;
+  const feats: string[] = [];
+  for (const [label, re] of FEATURES) {
+    if (!re.test(f)) continue;
+    if (label === "terrasse" && feats.includes("terrasse couverte")) continue;
+    if (label === "piscine" && feats.includes("piscine privative")) continue;
+    feats.push(label);
+  }
+  const loc = (sources.title ?? "").match(/ [-–] ([A-ZÀ-Ý][\p{L}' -]{2,40})$/u)?.[1]?.trim() ?? null;
+  // "avec …" only before a thing the place has; a location ("plage à pied") goes after a comma.
+  const has = (x: string) => x !== "plage à pied";
+  const out: string[] = [];
+  for (const type of types) {
+    const [f1, f2, f3] = feats;
+    if (rooms && f1) out.push(`${type} ${rooms}, ${f1}`);
+    if (rooms && f1 && f2) out.push(`${type} ${rooms}, ${f1}, ${f2}`);
+    if (rooms && f1 && has(f1)) out.push(`${type} ${rooms} avec ${f1}`);
+    if (f1 && f2 && has(f1) && has(f2)) out.push(`${type} avec ${f1} et ${f2}`);
+    if (f1 && has(f1)) out.push(`${type} avec ${f1}`);
+    if (f1 && f2) out.push(`${type}, ${f1}, ${f2}`);
+    if (rooms && f2) out.push(`${type} ${rooms}, ${f2}`);
+    if (f1 && has(f1) && f2 && !has(f2)) out.push(`${type} avec ${f1}, ${f2}`);
+    if (rooms && f3) out.push(`${type} ${rooms}, ${f3}`);
+    if (loc && f1) out.push(`${type}${has(f1) ? " avec" : ","} ${f1} - ${loc}`);
+    if (loc && rooms) out.push(`${type} ${rooms} - ${loc}`);
+    if (loc) out.push(`${type} - ${loc}`);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -326,6 +434,16 @@ export function doubtfulPhotos(result: Partial<AnalysisResult>): number[] {
 }
 
 const quoted = (cs: { element: string }[]) => cs.map((c) => `« ${c.element} »`).join(", ");
+// "utilise / mets la photo n°K en couverture / en premier" (not conditional): K, else null.
+const COVER_REC = /photo (n°|no |numero |n° )?(\d{1,2})(?![0-9])[^.]{0,90}(en premier|en premiere position|en 1re position|en couverture|comme couverture|comme photo de couverture|en tete)|(en premier|en premiere position|en couverture|comme (photo de )?couverture)[^.]{0,40}photo (n°|no |numero )?(\d{1,2})(?![0-9])/;
+export function unconditionalCoverPhoto(text: string): number | null {
+  for (const s of sentences(fold(text))) {
+    const m = COVER_REC.exec(s);
+    if (m && !CONDITIONAL.test(s)) return Number(m[2] ?? m[8]);
+  }
+  return null;
+}
+
 const WHAT = (cs: { element: string; photo: number }[]) =>
   `elle dit que ${quoted(cs)} n'apparai${cs.length > 1 ? "ssent" : "t"} sur aucune photo, alors que la photo n°${cs[0].photo} en montre`;
 
@@ -335,7 +453,22 @@ const WHAT = (cs: { element: string; photo: number }[]) =>
 export function applyProQuality<T extends Partial<AnalysisResult>>(result: T, sources: ProSources): { result: T & { pro_checks: ProChecks }; checks: ProChecks } {
   const visible = result.information_sources?.visible ?? [];
   const ta = result.title_analysis;
-  const titles = filterProTitles(ta?.suggested_titles ?? [], sources.platform, ta?.current_title ?? sources.title);
+  const current = ta?.current_title ?? sources.title;
+  const titles = filterProTitles(ta?.suggested_titles ?? [], sources.platform, current);
+  const unverifiedTitles = reviewTitles(titles.titles, sources, visible);
+  const aiTitles = titles.titles.filter((t) => !unverifiedTitles.some((r) => r.title === t));
+  // Fewer than 3 usable AI titles: complete with titles composed from the owner's own words only.
+  const fallbackTitles: string[] = [];
+  if (aiTitles.length < 3) {
+    const taken = new Set(aiTitles.map(titleKey));
+    const candidates = filterProTitles(factualTitleCandidates(sources), sources.platform, current).titles;
+    for (const c of candidates) {
+      if (aiTitles.length + fallbackTitles.length >= 3) break;
+      if (taken.has(titleKey(c)) || reviewTitles([c], sources).length > 0) continue;
+      taken.add(titleKey(c));
+      fallbackTitles.push(c);
+    }
+  }
   const titleIssues = (ta?.issues ?? []).filter((i) => typeof i === "string" && !isNonIssue(i));
   const da = result.description_analysis;
   const descIssues = (da?.issues ?? []).filter((i) => typeof i === "string" && !isNonIssue(i));
@@ -343,6 +476,12 @@ export function applyProQuality<T extends Partial<AnalysisResult>>(result: T, so
   const description = reviewDescription(da?.improved_description ?? "", sources, visible);
 
   const contradictions = findContradictions(result);
+  const doubtful = doubtfulPhotos(result);
+  const doubtfulCover = (text: string) => {
+    const k = unconditionalCoverPhoto(text);
+    return k !== null && doubtful.includes(k) ? k : null;
+  };
+  const DOUBT_REASON = (k: number) => `elle recommande sans condition la photo n°${k} en couverture, alors que son appartenance au logement reste à confirmer`;
   const masked: MaskedItem[] = [];
   const warnings: ProWarning[] = [];
   const contradicted = (field: string) => {
@@ -353,51 +492,69 @@ export function applyProQuality<T extends Partial<AnalysisResult>>(result: T, so
   const top = (result.top_priorities ?? []).filter((p, i) => {
     const c = contradicted(`top_priorities[${i}]`);
     const redundant = isRedundantPhoto1First(`${p.title}. ${p.current_issue}. ${p.recommended_change}`);
-    if (c || redundant) masked.push({ section: "top_priorities", title: p.title, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: `${p.current_issue} ${p.recommended_change}` });
-    return !c && !redundant;
+    const dc = doubtfulCover(p.recommended_change);
+    if (c || redundant || dc !== null) masked.push({ section: "top_priorities", title: p.title, reason: c ? WHAT(c) : dc !== null ? DOUBT_REASON(dc) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: `${p.current_issue} ${p.recommended_change}` });
+    return !c && !redundant && dc === null;
   }).map((p, i) => ({ ...p, rank: i + 1 }));
   const weaknesses = (result.weaknesses ?? []).filter((w, i) => {
     const c = contradicted(`weaknesses[${i}]`);
     const redundant = isRedundantPhoto1First(`${w.explanation}. ${w.recommendation}`);
-    if (c || redundant) masked.push({ section: "weaknesses", title: w.title, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: `${w.explanation} ${w.recommendation}` });
-    return !c && !redundant;
+    const dc = doubtfulCover(w.recommendation);
+    if (c || redundant || dc !== null) masked.push({ section: "weaknesses", title: w.title, reason: c ? WHAT(c) : dc !== null ? DOUBT_REASON(dc) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: `${w.explanation} ${w.recommendation}` });
+    return !c && !redundant && dc === null;
   });
   const actions = (result.action_plan ?? []).filter((a, i) => {
     const c = contradicted(`action_plan[${i}]`);
     const redundant = isRedundantPhoto1First(a);
-    if (c || redundant) masked.push({ section: "action_plan", title: a.length > 90 ? `${a.slice(0, 87)}…` : a, reason: c ? WHAT(c) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: a });
-    return !c && !redundant;
+    const dc = doubtfulCover(a);
+    if (c || redundant || dc !== null) masked.push({ section: "action_plan", title: a.length > 90 ? `${a.slice(0, 87)}…` : a, reason: c ? WHAT(c) : dc !== null ? DOUBT_REASON(dc) : "elle demande de mettre en premier la photo n°1, déjà la première des photos importées", text: a });
+    return !c && !redundant && dc === null;
   });
   for (const field of ["summary", "first_hesitation"]) {
     const c = contradicted(field);
     if (c) warnings.push({ kind: "contradiction", target: field, message: `${field === "summary" ? "Le résumé" : "La première impression"} dit que ${quoted(c)} n'apparai${c.length > 1 ? "ssent" : "t"} pas sur les photos, alors que la photo n°${c[0].photo} en montre : à lire avec prudence.` });
   }
-  const doubtful = doubtfulPhotos(result);
   const cover = result.recommended_photo_order?.[0];
+  // The advice that stays must agree with the proposed order.
+  for (const text of [...top.map((p) => p.recommended_change), ...actions]) {
+    const k = unconditionalCoverPhoto(text);
+    if (k !== null && cover !== undefined && k !== cover && !warnings.some((w) => w.kind === "order_mismatch")) {
+      warnings.push({ kind: "order_mismatch", target: "photo_order", message: `Une recommandation propose la photo n°${k} en couverture, alors que l'ordre recommandé commence par la photo n°${cover} : choisis l'une des deux après vérification.` });
+    }
+  }
   if (cover !== undefined && doubtful.includes(cover)) {
     warnings.push({ kind: "doubtful_cover", target: "photo_order", message: `L'ordre proposé place la photo n°${cover} en couverture, mais l'analyse doute qu'elle montre bien ce logement : ne l'utilise en couverture qu'après l'avoir vérifiée.` });
   }
 
+  const src = result.information_sources;
+  const movedToConfirm = src ? src.declared.filter((d) => reviewTitles([d], sources).length > 0) : [];
+  const informationSources = src
+    ? { ...src, declared: src.declared.filter((d) => !movedToConfirm.includes(d)), to_confirm: [...src.to_confirm, ...movedToConfirm] }
+    : undefined;
+
   const checks: ProChecks = {
-    version: 2,
-    droppedTitles: titles.dropped,
-    droppedTitleList: (ta?.suggested_titles ?? []).filter((t): t is string => typeof t === "string" && !titles.titles.includes(t.replace(/\s+/g, " ").trim())).map((t) => ({ title: t, length: titleCharCount(t) })),
+    version: 3,
+    droppedTitles: titles.dropped + unverifiedTitles.length,
+    droppedTitleList: [...titles.rejected, ...unverifiedTitles.map((r) => ({ title: r.title, length: titleCharCount(r.title), reason: "unverified" }))],
+    fallbackTitles,
     droppedIssues,
     description,
     descriptionReady: description.unverifiedTerms.length === 0 && description.unverifiedNumbers.length === 0 && description.register === "ok",
-    titleReviews: reviewTitles(titles.titles, sources, visible),
+    titleReviews: unverifiedTitles,
     contradictions,
     masked,
     warnings,
     assertiveAiImageClaims: countAssertiveAiImageClaims(result),
+    movedToConfirm,
   };
   const out = {
     ...result,
-    ...(ta ? { title_analysis: { ...ta, issues: titleIssues, suggested_titles: titles.titles } } : {}),
+    ...(ta ? { title_analysis: { ...ta, issues: titleIssues, suggested_titles: [...aiTitles, ...fallbackTitles] } } : {}),
     ...(da ? { description_analysis: { ...da, issues: descIssues } } : {}),
     ...(result.top_priorities ? { top_priorities: top } : {}),
     ...(result.weaknesses ? { weaknesses } : {}),
     ...(result.action_plan ? { action_plan: actions } : {}),
+    ...(informationSources ? { information_sources: informationSources } : {}),
     pro_checks: checks,
   };
   return { result: out as T & { pro_checks: ProChecks }, checks };

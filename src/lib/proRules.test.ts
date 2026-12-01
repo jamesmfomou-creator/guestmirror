@@ -74,7 +74,8 @@ describe("pro rules added after the 2026-12-01 review", () => {
     expect(s).toContain("Présence et appartenance");
     expect(s).toContain("Trois absences à ne jamais confondre");
     expect(s).toContain("ne cherche pas de défauts artificiels");
-    expect(s).toContain("au moins 3 titres différents");
+    expect(s).toContain("propose 5 titres courts");
+    expect(s).toContain("de 20 à 35 caractères");
     const user = JSON.stringify(buildAnalysisRequest({ images: [img], input, platform: "abritel", textSource: "manual", pro: true, photoCoverage: uploadedPhotosCoverage(1) }).messages[0].content);
     expect(user).toContain("pas forcément l'ordre de publication");
   });

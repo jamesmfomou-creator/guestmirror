@@ -10,6 +10,9 @@ import {
   findContradictions,
   isNonIssue,
   isRedundantPhoto1First,
+  factualTitleCandidates,
+  titleKey,
+  titleRejection,
   reviewDescription,
   reviewTitles,
   type ProSources,
@@ -196,5 +199,65 @@ describe("a precise missing room is not a contradiction (real run of 2026-12-01,
     const { checks } = applyProQuality(R.abritel, src("abritel"));
     expect(checks.masked[0].text).toBeTruthy();
     expect(checks.droppedTitleList?.map((t) => t.length)).toEqual([73, 73, 70]);
+  });
+});
+
+describe("titles: at least 3 conforming titles when the data allow it (Abritel, both real runs)", () => {
+  it("run 1: the 3 AI titles (70-73 chars) are dropped whole, 3 factual 20-40 titles are composed", async () => {
+    const { result, checks } = applyProQuality(R.abritel, src("abritel"));
+    const titles = result.title_analysis.suggested_titles;
+    expect(titles.length).toBeGreaterThanOrEqual(3);
+    for (const t of titles) {
+      expect(titleRejection(t, "abritel")).toBeNull();
+      expect(reviewTitles([t], src("abritel"))).toEqual([]);
+    }
+    expect(new Set(titles.map(titleKey)).size).toBe(titles.length);
+    expect(checks.fallbackTitles).toEqual(titles);
+    expect(checks.droppedTitleList?.map((d) => d.reason)).toEqual(["too_long", "too_long", "too_long"]);
+  });
+  it("run 2 (no title left): same", async () => {
+    const run2 = (await import("@/lib/__fixtures__/staging-2026-12-01-run2/abritel.json")).default as unknown as AnalysisResult;
+    const { result } = applyProQuality(run2, src("abritel"));
+    expect(result.title_analysis.suggested_titles.length).toBeGreaterThanOrEqual(3);
+    console.log(result.title_analysis.suggested_titles);
+  });
+  it("conforming AI titles are kept first, nothing is added when there are already 3", () => {
+    const { result, checks } = applyProQuality(R.airbnb, src("airbnb"));
+    expect(result.title_analysis.suggested_titles.slice(0, 4)).toEqual(R.airbnb.title_analysis.suggested_titles.filter((t) => titleRejection(t, "airbnb") === null));
+    expect(checks.fallbackTitles).toEqual([]);
+  });
+  it("Abritel rules: « privé », discounts, contact details, capitals only; duplicates by key", () => {
+    expect(titleRejection("Maison privée avec piscine", "abritel")).toBe("forbidden_word");
+    expect(titleRejection("Maison -20 % en juin, terrasse", "abritel")).toBe("forbidden_word");
+    expect(titleRejection("Maison terrasse 06 12 34 56 78", "abritel")).toBe("contact");
+    expect(titleRejection("MAISON AVEC TERRASSE ET JARDIN", "abritel")).toBe("all_caps");
+    expect(titleRejection("Maison privée avec piscine", "airbnb")).toBeNull();
+    expect(filterProTitles(["Maison avec terrasse, plage", "maison avec terrasse - plage !"], "abritel").titles).toHaveLength(1);
+  });
+  it("no fallback is invented when the owner's text has no property type", () => {
+    expect(factualTitleCandidates({ platform: "abritel", title: "Super séjour", description: "Très agréable." })).toEqual([]);
+  });
+});
+
+describe("coherence: cover advice, order and declared facts", () => {
+  const photos = [
+    { image_index: 1, score: 70, strengths: ["Salon lumineux"], weaknesses: [], recommendation: "" },
+    { image_index: 2, score: 60, strengths: ["Terrasse"], weaknesses: ["Rendu très lissé : vérifie qu'elle correspond bien à ton logement"], recommendation: "" },
+  ];
+  const base = { photo_analysis: photos, recommended_photo_order: [1, 2], top_priorities: [], weaknesses: [], summary: "", first_hesitation: "" };
+  it("an unconditional cover advice for a doubtful photo is masked, a conditional one is kept", () => {
+    const { result, checks } = applyProQuality({ ...base, action_plan: ["Mets la photo n°2 en couverture.", "Si elle montre bien ton logement, mets la photo n°2 en couverture."] } as Partial<AnalysisResult>, src("booking"));
+    expect(result.action_plan).toEqual(["Si elle montre bien ton logement, mets la photo n°2 en couverture."]);
+    expect(checks.masked[0].reason).toContain("photo n°2");
+  });
+  it("advice proposing another cover than the recommended order gets a warning", () => {
+    const { checks } = applyProQuality({ ...base, action_plan: ["Utilise la photo n°3 comme photo de couverture."] } as Partial<AnalysisResult>, src("booking"));
+    expect(checks.warnings.some((w) => w.kind === "order_mismatch")).toBe(true);
+  });
+  it("a 'declared' fact absent from the owner's text moves to 'to confirm' (never a confirmed fact)", () => {
+    const { result, checks } = applyProQuality({ ...base, action_plan: [], information_sources: { declared: ["Appartement de 55 m²", "Climatisation dans le séjour"], visible: [], to_confirm: [] } } as Partial<AnalysisResult>, src("booking"));
+    expect(result.information_sources?.declared).toEqual(["Appartement de 55 m²"]);
+    expect(result.information_sources?.to_confirm).toEqual(["Climatisation dans le séjour"]);
+    expect(checks.movedToConfirm).toEqual(["Climatisation dans le séjour"]);
   });
 });

@@ -16,6 +16,7 @@ import { PLATFORM_CRITERIA, platformSystemPrompt, type AnalysisPlatform } from "
 import { ABSENCE_GUARD_MODE, applyAbsenceGuard, coveragePromptBlock, screenshotCoverage, type PhotoCoverage } from "@/lib/photoCoverage";
 import { aiResultSchema, describeShapeIssues } from "@/lib/resultShape";
 import { PRO_SCHEMA_PROPERTIES, proPromptBlock } from "@/lib/proRules";
+import { AiBudgetError, maxCallCostUsd, pricesFromEnv, type AiBudget, type BudgetHandle } from "@/lib/aiBudget";
 import { describeMalformation, repairLeakedToolInput, type RepairOptions, type RepairResult } from "@/lib/aiRepair";
 
 export class AnalysisError extends Error {
@@ -581,6 +582,10 @@ export interface AnalyzeListingParams {
   // pro-only response repair, titles never cut (lib/proQuality.ts filters
   // them). Absent = the historical request, byte for byte (every B2C caller).
   pro?: boolean;
+  // B2B: every model call (retry included) first reserves its maximum cost
+  // in the database ledger (lib/aiBudget.ts); no reservation, no call.
+  // Absent = no budget check (every B2C caller, unchanged).
+  budget?: AiBudget | null;
 }
 
 /** The result schema with the platform's title limit (Airbnb B2C: RESULT_SCHEMA itself), plus the pro field for B2B. */
@@ -747,10 +752,25 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
   const attemptOutcomes: string[] = [];
   for (let attempt = 0; attempt <= APP_MAX_RETRIES; attempt++) {
     const aiStartedAt = Date.now();
+    let budgetHandle: BudgetHandle | null = null;
+    if (params.budget) {
+      try {
+        budgetHandle = await params.budget.reserve(maxCallCostUsd(request, pricesFromEnv()), params.attemptId ?? "none");
+      } catch (err) {
+        const raw = err instanceof AiBudgetError ? err.code : (err as { code?: unknown })?.code;
+        const code = raw === "ai_budget_exhausted" ? "ai_budget_exhausted" : "ai_budget_unavailable"; // anything else: cannot verify, no call
+        console.error(`[ai] no model call: ${code} ${logTag} retry_count=${attempt}:`, err instanceof Error ? err.message : err);
+        const error = new AnalysisError("L'analyse n'a pas pu être réalisée pour le moment. Réessaie dans quelques instants.", code);
+        if (attemptOutcomes.length > 0) error.attemptOutcomes = [...attemptOutcomes, code];
+        throw error;
+      }
+    }
     let response: Anthropic.Message;
     try {
       response = await getClient().messages.create(request);
     } catch (err) {
+      // Unknown whether it was billed: the full reservation stays counted.
+      if (budgetHandle) await params.budget!.settle(budgetHandle, null);
       // SDK-level failures (network/5xx/timeout/auth/rate-limit) already
       // got the SDK's own AI_MAX_RETRIES retry internally -- never retried
       // again here, regardless of which loop iteration this is.
@@ -773,6 +793,9 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
     const toolUsePresent = response.content.some((b) => b.type === "tool_use");
     const outcome = attemptOutcome(validation);
     attemptOutcomes.push(outcome);
+    if (budgetHandle) {
+      await params.budget!.settle(budgetHandle, { inputTokens: response.usage?.input_tokens ?? null, outputTokens: response.usage?.output_tokens ?? null, outcome });
+    }
 
     // Section 2's required per-attempt diagnostic line -- model, token
     // usage, stop_reason, tool_use presence, response size, parse/validation

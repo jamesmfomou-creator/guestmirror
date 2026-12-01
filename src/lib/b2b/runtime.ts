@@ -6,6 +6,19 @@ import { createAnalysis, findAnalysisByAttemptId } from "@/lib/store";
 import { removeStoredImages, storeImage } from "@/lib/images";
 import { storeAnalysisImages } from "./imageStore";
 import { applyProQuality } from "@/lib/proQuality";
+import { dbBudget, pricesFromEnv, windowStart, type AiBudget } from "@/lib/aiBudget";
+
+/** The B2B AI budget (lib/aiBudget.ts), from AI_BUDGET_USD / AI_BUDGET_WINDOW. Unset cap: every call is refused. */
+export function b2bBudget(): AiBudget {
+  const raw = process.env.AI_BUDGET_USD;
+  const cap = raw !== undefined && raw.trim() !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  return dbBudget({ scope: "b2b", cap, since: windowStart(process.env.AI_BUDGET_WINDOW), prices: pricesFromEnv() }, async (fn, args) => {
+    const admin = getSupabaseAdmin();
+    if (!admin) return { data: null, error: { message: "database not configured" } };
+    const { data, error } = await admin.rpc(fn as never, args as never);
+    return { data, error: error ? { message: error.message } : null };
+  });
+}
 import { DEMO_IMAGES, DEMO_RESULT } from "@/lib/demo-data";
 import { extractAirbnbListing, downloadImageAsBase64 } from "@/lib/airbnbExtract";
 import { optimizeImages } from "@/lib/imageOptimize";
@@ -173,6 +186,7 @@ export async function runAnalysis(
     platform,
     textSource: content.source === "link" ? "link" : "manual",
     pro: true,
+    budget: b2bBudget(),
   });
   if (itemId && !kept) {
     await store.saveAiResult(itemId, ai.result).catch((err) => console.error(`[b2b] ai result not kept item=${itemId}:`, err instanceof Error ? err.message : err));
@@ -187,7 +201,8 @@ export async function runAnalysis(
     description: content.description,
     facts: [content.facts.city, content.facts.propertyType, content.facts.guestCapacity, content.facts.bedroomCount, content.facts.bedCount, content.facts.bathroomCount],
   });
-  let result = { ...quality.result, photo_coverage: coverage };
+  // The AI's own answer, untouched, kept with the report for audit (never shown as advice).
+  let result = { ...quality.result, photo_coverage: coverage, pro_original: ai.result };
   const title = content.title?.replace(/\s+/g, " ").trim();
   if (title) result = { ...result, listing_title: title };
   const excerpt = descriptionExcerpt(content.description ?? undefined);

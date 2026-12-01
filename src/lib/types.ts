@@ -96,6 +96,8 @@ export interface AnalysisResult {
   // deterministic quality checks (lib/proQuality.ts).
   information_sources?: { declared: string[]; visible: string[]; to_confirm: string[] } | null;
   pro_checks?: import("@/lib/proQuality").ProChecks | null;
+  // B2B: the AI answer exactly as received, before lib/proQuality.ts (audit of masked or dropped content).
+  pro_original?: unknown;
 }
 
 export type PaymentStatus = "none" | "pending" | "paid";

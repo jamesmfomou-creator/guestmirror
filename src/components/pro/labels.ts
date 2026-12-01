@@ -51,6 +51,9 @@ export function reasonLabel(code: string | null | undefined, platformLabel?: str
       return "Ton offre Conciergerie n'est plus active : aucune analyse n'a été lancée.";
     case "property_removed":
       return "Logement retiré de ton espace.";
+    case "ai_budget_exhausted":
+    case "ai_budget_unavailable":
+      return "Analyse momentanément suspendue (capacité d'analyse atteinte). Aucun crédit n'a été utilisé ; tu peux relancer plus tard.";
     case "credit_error":
       return "Analyse faite, mais le crédit n'a pas pu être vérifié : débloque le rapport depuis sa page.";
     default:

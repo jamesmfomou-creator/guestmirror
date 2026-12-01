@@ -12,6 +12,11 @@
 
 import { PLATFORM_CRITERIA, type AnalysisPlatform } from "@/lib/platformCriteria";
 
+/** Length asked to the model: a safety margin under the platform's hard limit (40 -> 34, 50 -> 44, 60 -> 54). */
+export function titleTarget(max: number): number {
+  return max - Math.max(5, Math.round(max * 0.12));
+}
+
 export function proPromptBlock(platform: AnalysisPlatform): string {
   const p = PLATFORM_CRITERIA[platform];
   const airbnbTitle =
@@ -31,7 +36,7 @@ export function proPromptBlock(platform: AnalysisPlatform): string {
 - Présence et appartenance : distingue ce qu'une photo MONTRE (une pergola est visible sur la photo n°1) de la CONFIRMATION qu'elle appartient au logement (à vérifier). Une photo dont l'appartenance au logement est à confirmer ne doit jamais être recommandée sans condition comme photo de couverture, ni placée en tête de "recommended_photo_order" ; si c'est la plus attractive, écris « à mettre en couverture seulement si elle montre bien ce logement ».
 - Trois absences à ne jamais confondre : une information absente des données fournies (« n'apparaît pas dans le texte fourni »), une information absente de l'annonce complète (que tu ne vois pas : tu ne peux pas l'affirmer), un équipement absent du logement (que tu ne peux jamais affirmer). Une information seulement absente des données fournies ne fait pas baisser une note, sauf la note du texte analysé lui-même quand il manque une information utile.
 - Annonce déjà soignée : ne cherche pas de défauts artificiels. Si la présentation est bonne, dis-le ; "weaknesses" et "top_priorities" peuvent être courts, et les notes peuvent être élevées.
-- "title_analysis.suggested_titles" : propose au moins 3 titres différents, chacun dans les bornes de ${p.label} (compte les caractères, espaces compris, avant de répondre) et sans caractéristique ni capacité qui ne soit ni déclarée ni visible.
+- "title_analysis.suggested_titles" : propose 5 titres courts et vraiment différents, chacun de ${p.titleMinLength > 1 ? `${p.titleMinLength} à ` : ""}${titleTarget(p.titleMaxLength)} caractères espaces compris (la limite de ${p.label} est ${p.titleMaxLength} : garde cette marge), sans caractéristique ni capacité qui ne soit ni déclarée ni visible. Un titre trop long est écarté par GuestMirror, jamais raccourci : préfère un seul atout bien choisi à une énumération.
 - Quand tu t'appuies sur une règle de ${p.label}, distingue la règle publiée par la plateforme de ton propre conseil éditorial ("règle ${p.label} :" ou "conseil :").${airbnbTitle}`;
 }
 

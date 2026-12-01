@@ -1,0 +1,1 @@
+Second real staging run (2026-12-01 afternoon, same listings, pro rules v2) as stored: already filtered by lib/proQuality.ts v2 (masked items and dropped titles removed, see pro_checks). Used to replay the v3 guards.

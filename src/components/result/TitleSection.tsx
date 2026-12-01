@@ -68,6 +68,11 @@ export function TitleSection({ result, pro = false }: { result: AnalysisResult; 
                 <p className="mt-1 text-xs text-muted-2">
                   {titleCharCount(t)} / {platform.titleMaxLength} caractères
                 </p>
+                {pro && result.pro_checks?.fallbackTitles?.includes(t) && (
+                  <p className="mt-1 text-xs text-muted" data-title-fallback>
+                    Composé par GuestMirror à partir de ton titre et de ta description uniquement.
+                  </p>
+                )}
                 {review && (
                   <p className="mt-1 text-xs font-medium text-[#94531a]" data-title-review>
                     À vérifier : {[...review.terms.map((x) => `« ${x} »`), ...review.numbers.map((x) => `« ${x} »`)].join(", ")} n&apos;apparaît pas dans ton texte.

@@ -107,7 +107,7 @@ export async function resolveContent(
  * only (each costs model calls); anything else is final at once.
  */
 export const MAX_ATTEMPTS = 3;
-const TRANSIENT = new Set(["ai_timeout", "ai_rate_limited", "ai_overloaded", "ai_connection_error", "ai_error", "content_unavailable", "credit_error", "analysis_failed", "storage_unavailable"]);
+const TRANSIENT = new Set(["ai_timeout", "ai_rate_limited", "ai_overloaded", "ai_connection_error", "ai_error", "content_unavailable", "credit_error", "analysis_failed", "storage_unavailable", "ai_budget_unavailable"]);
 const MALFORMED = new Set(["ai_schema_mismatch", "ai_invalid_response", "ai_tool_missing", "ai_empty_response", "ai_truncated_response"]);
 
 /** Delay before the next attempt, or null when the failure is final. */

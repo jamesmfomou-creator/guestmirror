@@ -1,0 +1,241 @@
+{
+  "scores": {
+    "title": 70,
+    "photos": 50,
+    "cover_photo": 55,
+    "description": 75,
+    "offer_clarity": 65,
+    "traveler_confidence": 50,
+    "visual_attractiveness": 60
+  },
+  "summary": "Je comprends qu'il s'agit d'une maison de village avec 3 chambres, une terrasse couverte et un accès rapide à la plage. Je vois une terrasse ombragée, un salon lumineux, une cuisine équipée en bois et une chambre mansardée.",
+  "strengths": [
+    {
+      "title": "Une description complète et bien structurée",
+      "explanation": "Le texte fourni détaille clairement la répartition des chambres, les équipements de cuisine, le linge de lit et les distances à pied vers le marché, la boulangerie et la plage. C'est le genre d'information qui rassure un voyageur qui prépare un séjour en famille ou entre amis."
+    },
+    {
+      "title": "La terrasse couverte est un atout bien visible",
+      "explanation": "La photo n°1 montre une grande pergola en bois avec un espace repas ombragé, ce qui correspond à la terrasse mentionnée dans le titre et la description : c'est un élément concret et attractif pour un séjour d'été."
+    }
+  ],
+  "disclaimer": "GuestMirror est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.",
+  "pro_checks": {
+    "masked": [
+      {
+        "title": "La chambre avec deux lits simples n'apparaît pas dans les photos reçues",
+        "reason": "elle dit que « chambre » n'apparait sur aucune photo, alors que la photo n°4 en montre",
+        "section": "weaknesses"
+      }
+    ],
+    "version": 2,
+    "warnings": [
+      {
+        "kind": "doubtful_cover",
+        "target": "photo_order",
+        "message": "L'ordre proposé place la photo n°1 en couverture, mais l'analyse doute qu'elle montre bien ce logement : ne l'utilise en couverture qu'après l'avoir vérifiée."
+      }
+    ],
+    "description": {
+      "register": "ok",
+      "unverifiedTerms": [
+        "entièrement"
+      ],
+      "unverifiedNumbers": []
+    },
+    "titleReviews": [],
+    "droppedIssues": 0,
+    "droppedTitles": 3,
+    "contradictions": [
+      {
+        "field": "weaknesses[2]",
+        "photo": 4,
+        "element": "chambre"
+      }
+    ],
+    "descriptionReady": false,
+    "assertiveAiImageClaims": 0
+  },
+  "weaknesses": [
+    {
+      "title": "Rupture de style entre les photos",
+      "severity": "high",
+      "explanation": "La photo n°1 montre une terrasse en bois moderne avec une pergola et un salon d'extérieur contemporain, la photo n°2 un salon avec canapé velours et escalier ancien, la photo n°3 une cuisine en bois massif de style différent, et la photo n°4 une chambre mansardée plus sobre. Ces ambiances très différentes (moderne / ancien / rustique) peuvent faire douter un voyageur que toutes ces photos appartiennent bien au même logement.",
+      "recommendation": "Vérifie que les 4 photos montrent bien la même maison avant publication, et si possible regroupe-les avec des photos de transition (extérieur de la maison, façade) pour que le voyageur comprenne le lien entre les pièces."
+    },
+    {
+      "title": "Rendu très lissé de la photo n°1",
+      "severity": "medium",
+      "explanation": "La pergola et le jardin de la photo n°1 ont un aspect très net et un peu artificiel (gazon parfaitement uniforme, bois très propre), ce qui peut donner une impression d'image retouchée ou générée plutôt que d'une vraie photo du logement.",
+      "recommendation": "Si cette photo est une vraie photo de la terrasse décrite, garde-la mais vérifie qu'elle correspond bien à l'espace réel ; sinon remplace-la par une photo moins retouchée de la terrasse avec sa table pour huit personnes, pour renforcer la confiance."
+    },
+    {
+      "title": "La photo n°3 n'est pas clairement reliée au reste du logement",
+      "severity": "low",
+      "explanation": "La cuisine en bois massif de la photo n°3 a un style très différent du salon lumineux et épuré de la photo n°2, ce qui peut créer une impression d'incohérence même si les deux pièces appartiennent bien à la même maison.",
+      "recommendation": "Vérifie la cohérence visuelle de la galerie complète ; si le style diffère réellement d'une pièce à l'autre, ce n'est pas un problème en soi, mais une légende ou un ordre qui accompagne la visite logique de la maison (rez-de-chaussée puis étage) peut aider à rassurer."
+    }
+  ],
+  "action_plan": [
+    "Vérifier que les 4 photos appartiennent bien toutes au même logement avant publication, notamment la photo n°1 dont le rendu paraît très lissé.",
+    "Compléter la description avec la capacité d'accueil totale en nombre de voyageurs et les horaires d'arrivée/départ.",
+    "Organiser la galerie complète selon une logique de visite (extérieur, séjour, cuisine, puis les trois chambres) pour que le voyageur comprenne vite la répartition des espaces.",
+    "Reprendre la photo de la chambre mansardée (photo n°4) avec plus de lumière naturelle.",
+    "Tester un des titres proposés pour mieux refléter l'ambiance de la terrasse en plus de la localisation."
+  ],
+  "listing_title": "Maison de village 3 chambres, terrasse, plage à pied",
+  "overall_score": 58,
+  "photo_analysis": [
+    {
+      "score": 60,
+      "strengths": [
+        "Montre clairement une grande terrasse couverte d'une pergola en bois",
+        "Espace repas extérieur visible avec une table et des chaises"
+      ],
+      "weaknesses": [
+        "Le rendu très net et uniforme (gazon, ciel, bois) peut donner une impression d'image retouchée ou générée",
+        "La table visible ne semble pas correspondre clairement à une table pour huit personnes telle que décrite"
+      ],
+      "image_index": 1,
+      "recommendation": "À garder en couverture seulement si elle montre bien la terrasse réelle du logement décrit dans l'annonce ; sinon la remplacer par une photo plus naturelle de la même terrasse."
+    },
+    {
+      "score": 55,
+      "strengths": [
+        "Belle luminosité naturelle qui entre par la fenêtre",
+        "Ambiance chaleureuse avec le canapé velours et le tapis"
+      ],
+      "weaknesses": [
+        "Le cadrage serré ne montre qu'une petite partie du séjour",
+        "Le style ancien (porte en fer forgé, escalier blanc) contraste avec le style plus moderne de la photo n°1"
+      ],
+      "image_index": 2,
+      "recommendation": "Garder cette photo mais envisager un cadrage plus large du séjour pour mieux montrer l'ouverture vers la terrasse mentionnée dans la description."
+    },
+    {
+      "score": 45,
+      "strengths": [
+        "Cuisine visiblement équipée avec four et plan de travail",
+        "Rangements nombreux visibles"
+      ],
+      "weaknesses": [
+        "Le style très marqué (bois foncé, carrelage à motifs) tranche avec les autres pièces montrées",
+        "Cadrage frontal un peu froid, sans mise en scène (pas d'éléments de vie comme vaisselle ou fruits)"
+      ],
+      "image_index": 3,
+      "recommendation": "Vérifier la cohérence de cette photo avec le reste du logement ; envisager une photo avec un angle plus large incluant une partie du plan de travail en action."
+    },
+    {
+      "score": 50,
+      "strengths": [
+        "Montre bien une chambre mansardée avec un lit double, correspondant à la description",
+        "Présence d'un bureau qui peut intéresser certains voyageurs"
+      ],
+      "weaknesses": [
+        "Lumière faible qui assombrit la pièce",
+        "Ambiance un peu austère (peu de couleur, rideaux simples)"
+      ],
+      "image_index": 4,
+      "recommendation": "Reprendre cette photo avec plus de lumière naturelle (rideaux ouverts, lampe allumée) pour rendre la pièce plus accueillante."
+    }
+  ],
+  "photo_coverage": {
+    "sent": 4,
+    "source": "uploaded_photos",
+    "complete": false,
+    "positions": null,
+    "galleryTotal": null
+  },
+  "title_analysis": {
+    "issues": [
+      "Le titre liste les informations de façon un peu plate (virgules successives) sans donner d'ambiance ou de ton particulier.",
+      "Il ne précise pas la capacité d'accueil alors que la description mentionne une table pour huit personnes, ce qui pourrait être une information utile pour un groupe."
+    ],
+    "current_title": "Maison de village 3 chambres, terrasse, plage à pied",
+    "suggested_titles": []
+  },
+  "top_priorities": [
+    {
+      "rank": 1,
+      "title": "Confirmer la cohérence des photos avec le logement réel",
+      "current_issue": "Les 4 photos reçues montrent des styles très différents (terrasse moderne en photo n°1, salon ancien en photo n°2, cuisine rustique en photo n°3, chambre mansardée sobre en photo n°4), ce qui peut faire douter qu'elles montrent toutes la même maison.",
+      "expected_benefit": "Un voyageur qui comprend immédiatement qu'il s'agit d'une seule et même maison peut se sentir plus en confiance pour réserver.",
+      "recommended_change": "Vérifie que chaque photo appartient bien au logement annoncé avant publication, et organise la galerie en suivant une logique de visite (extérieur, puis rez-de-chaussée, puis étage) pour que le lien entre les pièces soit évident."
+    },
+    {
+      "rank": 2,
+      "title": "Vérifier l'authenticité de la photo de terrasse",
+      "current_issue": "La photo n°1 a un rendu très net et uniforme (gazon, bois, ciel) qui peut donner une impression d'image retouchée ou générée plutôt que d'une vraie photo prise sur place.",
+      "expected_benefit": "Une photo perçue comme authentique peut renforcer la confiance envers l'hôte et l'annonce.",
+      "recommended_change": "Si c'est une vraie photo de la terrasse décrite dans l'annonce, garde-la en vérifiant son exactitude ; sinon, remplace-la par une photo plus naturelle de cette même terrasse avec sa table pour huit personnes."
+    },
+    {
+      "rank": 3,
+      "title": "Montrer plus tôt la répartition des couchages",
+      "current_issue": "Sur les 4 photos reçues, une seule chambre est visible (la chambre mansardée en photo n°4), alors que la description en annonce trois.",
+      "expected_benefit": "Cela peut aider un voyageur en groupe à se projeter plus vite dans l'organisation du séjour.",
+      "recommended_change": "Dans la galerie complète publiée, place les photos des trois chambres assez tôt pour qu'un groupe ou une famille puisse rapidement visualiser qui dort où."
+    }
+  ],
+  "guest_questions": [
+    "Est-ce que la terrasse avec pergola de la photo n°1 est bien celle décrite dans l'annonce, avec sa table pour huit personnes ?",
+    "Est-ce que le salon de la photo n°2 et la cuisine de la photo n°3 appartiennent à la même maison, vu la différence de style ?",
+    "Quelle est la troisième chambre, celle avec deux lits simples ? Je ne la vois pas dans ce qui m'est montré.",
+    "Combien de personnes la maison peut-elle accueillir au total ?",
+    "À quelle distance exacte se trouve la plage à pied (le texte dit moins de dix minutes, mais est-ce 2 minutes ou 9) ?"
+  ],
+  "first_hesitation": "Les photos me montrent des pièces qui semblent toutes différentes en style et en ambiance, du coup j'ai du mal à me projeter dans une seule maison cohérente.",
+  "listing_platform": "abritel",
+  "five_second_scores": {
+    "trust": 45,
+    "clarity": 55,
+    "desirability": 60,
+    "visual_impact": 55,
+    "differentiation": 45,
+    "perceived_value": 55
+  },
+  "information_sources": {
+    "visible": [
+      "Photo n°1 : terrasse couverte d'une pergola en bois avec table et chaises extérieures",
+      "Photo n°2 : salon avec canapé velours, escalier blanc, porte en fer forgé",
+      "Photo n°3 : cuisine en bois massif équipée avec four intégré",
+      "Photo n°4 : chambre mansardée avec lit double et bureau"
+    ],
+    "declared": [
+      "Maison de village rénovée, à deux pas de la plage",
+      "3 chambres : une avec lit double, une avec deux lits simples, une mansardée avec lit double",
+      "Salle d'eau à chaque étage",
+      "Cuisine équipée : four, lave-vaisselle, réfrigérateur, cafetière",
+      "Linge de lit fourni",
+      "Marché, boulangerie et plage à moins de dix minutes à pied",
+      "Parking gratuit au bout de la rue"
+    ],
+    "to_confirm": [
+      "Que les 4 photos appartiennent toutes au même logement, vu les styles très différents",
+      "Que la photo n°1 est une photo réelle non retouchée du logement",
+      "Capacité d'accueil totale en nombre de voyageurs",
+      "Distance exacte à la plage en minutes"
+    ]
+  },
+  "description_analysis": {
+    "issues": [
+      "La description ne précise pas la capacité d'accueil totale en nombre de voyageurs, seulement la répartition des chambres.",
+      "Elle ne mentionne pas la surface du logement ni les horaires d'arrivée/départ."
+    ],
+    "missing_information": [
+      "Capacité d'accueil totale en nombre de voyageurs",
+      "Surface du logement",
+      "Horaires d'arrivée et de départ",
+      "Règles de la maison (animaux, fumeurs, enfants)",
+      "Confirmation que les photos reçues correspondent bien à ce logement précis"
+    ],
+    "improved_description": "Cette maison de village rénovée se trouve à deux pas de la plage, idéale pour une famille ou un groupe d'amis. Au rez-de-chaussée, un grand séjour lumineux ouvre sur une terrasse couverte d'une pergola, équipée d'une table pour huit personnes. La cuisine est entièrement équipée (four, lave-vaisselle, réfrigérateur, cafetière). À l'étage, trois chambres : une chambre avec un lit double, une chambre avec deux lits simples, et une chambre mansardée avec un lit double. Une salle d'eau est disponible à chaque étage. Le linge de lit est fourni. Le marché, la boulangerie et la plage sont accessibles à pied en moins de dix minutes, et un parking gratuit se trouve au bout de la rue."
+  },
+  "recommended_photo_order": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "listing_description_excerpt": "Maison de village rénovée à deux pas de la plage, idéale pour une famille ou un groupe d'amis. Au rez-de-chaussée, un grand séjour lumineux ouvre sur la terrasse couverte d'une pergola, avec une table pour huit personnes. La cuisine est équipée : four, lave-vaisselle, réfrigérateur, cafetière. À l'étage, trois chambres : une chambre avec un lit double, une chambre avec deux lits simples et une chambre mansardée avec un lit double. Une salle d'eau à chaque étage. Linge de…"
+}

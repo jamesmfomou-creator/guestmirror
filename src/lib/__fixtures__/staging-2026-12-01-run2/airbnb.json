@@ -1,0 +1,239 @@
+{
+  "scores": {
+    "title": 60,
+    "photos": 50,
+    "cover_photo": 65,
+    "description": 65,
+    "offer_clarity": 55,
+    "traveler_confidence": 40,
+    "visual_attractiveness": 60
+  },
+  "summary": "En quelques secondes, je comprends qu'il s'agit d'un studio au bord de mer avec balcon, proche de la plage, et je vois des images d'un salon cosy, d'une cuisine équipée et d'une chambre, mais les ambiances visuelles sont tellement différentes d'une photo à l'autre que je ne suis pas sûr de bien visualiser un seul et même logement cohérent.\"",
+  "strengths": [
+    {
+      "title": "Un titre qui annonce clairement un atout fort",
+      "explanation": "Le titre met en avant trois éléments concrets et recherchés (lumière, vue mer, proximité plage), ce qui donne une idée claire du positionnement du logement en une phrase."
+    },
+    {
+      "title": "Une description complète sur les informations pratiques",
+      "explanation": "Le texte fourni couvre la surface, l'étage, les équipements de la kitchenette, l'arrivée autonome et les distances clés (plage, gare), ce qui répond à plusieurs questions pratiques d'un voyageur."
+    },
+    {
+      "title": "Une photo de vue mer (n°1) qui peut créer un vrai coup de cœur",
+      "explanation": "Le cadrage à travers la porte-fenêtre ouverte sur les falaises et la mer est visuellement fort et peut donner envie de cliquer, si son appartenance au logement est confirmée."
+    }
+  ],
+  "disclaimer": "GuestMirror est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.",
+  "pro_checks": {
+    "masked": [
+      {
+        "title": "Promesse de 'studio lumineux' pas pleinement illustrée",
+        "reason": "elle demande de mettre en premier la photo n°1, déjà la première des photos importées",
+        "section": "weaknesses"
+      }
+    ],
+    "version": 2,
+    "warnings": [
+      {
+        "kind": "doubtful_cover",
+        "target": "photo_order",
+        "message": "L'ordre proposé place la photo n°1 en couverture, mais l'analyse doute qu'elle montre bien ce logement : ne l'utilise en couverture qu'après l'avoir vérifiée."
+      }
+    ],
+    "description": {
+      "register": "ok",
+      "unverifiedTerms": [],
+      "unverifiedNumbers": []
+    },
+    "titleReviews": [],
+    "droppedIssues": 0,
+    "droppedTitles": 0,
+    "contradictions": [],
+    "descriptionReady": true,
+    "assertiveAiImageClaims": 0
+  },
+  "weaknesses": [
+    {
+      "title": "Styles et ambiances très hétérogènes entre les 4 photos",
+      "severity": "high",
+      "explanation": "Un voyageur qui parcourt rapidement les photos n°1 à 4 voit un balcon méditerranéen avec falaises, un salon contemporain beige, une cuisine en bois foncé très ornementée et une chambre mansardée sombre avec moquette verte : ces styles n'ont visuellement rien en commun, ce qui peut faire douter qu'il s'agit bien du même studio de 32 m².",
+      "recommendation": "Vérifier et confirmer que toutes les photos appartiennent au même logement avant publication, et envisager de refaire une partie des prises de vue pour une cohérence de style et de lumière."
+    },
+    {
+      "title": "Informations pratiques manquantes dans le texte fourni",
+      "severity": "low",
+      "explanation": "Le texte ne précise pas la capacité d'accueil maximale ni la présence de wifi ou de climatisation, des éléments que beaucoup de voyageurs recherchent avant de réserver.",
+      "recommendation": "Ajouter ces informations dans la description si elles sont disponibles, par exemple 'Capacité : 2 personnes' et la mention du wifi si le logement en dispose."
+    }
+  ],
+  "action_plan": [
+    "Vérifier que les 4 photos reçues appartiennent bien au même logement : les styles, luminosités et décors sont très différents d'une photo à l'autre (balcon méditerranéen en falaise, salon beige cosy, cuisine en bois foncé, chambre mansardée sombre), ce qui est inhabituel pour un studio de 32 m².",
+    "Si toutes les photos sont confirmées comme appartenant au logement, resélectionner une couverture cohérente avec la description (balcon + vue mer + studio), et vérifier que le balcon montré correspond bien à 'deux fauteuils' et pas à une table avec cendrier comme sur la photo n°1.",
+    "Ajouter dans la galerie une photo claire et lumineuse du séjour avec le canapé ET le balcon dans le même cadrage, pour prouver visuellement la vue mer annoncée dans le titre.",
+    "Reprendre la photo n°4 (chambre) avec plus de lumière naturelle ou un éclairage allumé, le rendu actuel est sombre et ne met pas en valeur le lit double.",
+    "Publier la description améliorée proposée, qui conserve toutes les informations factuelles mais les structure plus clairement pour une lecture rapide.",
+    "Ajuster le titre pour qu'il tienne sous 50 caractères tout en gardant l'information la plus différenciante (vue mer + proximité plage)."
+  ],
+  "listing_title": "Studio lumineux, balcon vue mer, 2 min de la plage",
+  "overall_score": 52,
+  "photo_analysis": [
+    {
+      "score": 75,
+      "strengths": [
+        "Vue dégagée sur la mer et les falaises, cadrage qui joue sur l'ouverture de la porte-fenêtre",
+        "Lumière naturelle qui met en valeur le paysage"
+      ],
+      "weaknesses": [
+        "L'intérieur de la pièce (rideaux, cadre de porte) est très sombre en comparaison de l'extérieur, ce qui crée un fort contraste",
+        "Le mobilier du balcon (petite table avec cendrier, un seul siège visible) ne correspond pas exactement à la description qui mentionne deux fauteuils"
+      ],
+      "image_index": 1,
+      "recommendation": "Bonne candidate pour une place en tête de galerie si son appartenance au logement est confirmée, mais à retravailler en exposition pour équilibrer l'intérieur sombre et l'extérieur lumineux."
+    },
+    {
+      "score": 60,
+      "strengths": [
+        "Ambiance chaleureuse et cosy avec coussins et décoration soignée",
+        "Belle lumière naturelle entrant par la fenêtre"
+      ],
+      "weaknesses": [
+        "La fenêtre donne sur un jardin et des maisons voisines, ce qui ne correspond pas à la promesse de vue mer du titre",
+        "Le style de décoration (murs beige, meubles modernes) tranche fortement avec les autres photos reçues"
+      ],
+      "image_index": 2,
+      "recommendation": "Utile pour montrer le confort du séjour, mais à replacer plus loin dans la galerie, après les photos qui montrent la vue mer et le balcon."
+    },
+    {
+      "score": 50,
+      "strengths": [
+        "Cuisine bien équipée visible (four, plaques), ce qui confirme la kitchenette décrite",
+        "Bonne luminosité et netteté de l'image"
+      ],
+      "weaknesses": [
+        "Le style très chargé (bois foncé, carrelage à motifs) détonne avec l'ambiance claire et épurée suggérée par le titre 'studio lumineux'",
+        "Aucun élément ne permet de relier visuellement cette cuisine aux autres pièces montrées"
+      ],
+      "image_index": 3,
+      "recommendation": "Garder dans la galerie pour rassurer sur l'équipement, mais pas en position de couverture ni en tout début de galerie."
+    },
+    {
+      "score": 35,
+      "strengths": [
+        "Le lit double et le bureau sont visibles, ce qui correspond au coin nuit décrit"
+      ],
+      "weaknesses": [
+        "Photo globalement sombre, qui ne met pas en valeur la pièce",
+        "Ambiance et literie qui ne donnent pas une impression de logement lumineux, contrairement à ce que promet le titre"
+      ],
+      "image_index": 4,
+      "recommendation": "Reprendre cette photo avec plus de lumière (lumière du jour ou éclairage allumé) avant de la publier, ou la positionner en dernier dans la galerie en attendant une nouvelle prise de vue."
+    }
+  ],
+  "photo_coverage": {
+    "sent": 4,
+    "source": "uploaded_photos",
+    "complete": false,
+    "positions": null,
+    "galleryTotal": null
+  },
+  "title_analysis": {
+    "issues": [
+      "Le titre fait 50 caractères espaces compris, ce qui est à la limite stricte recommandée par Airbnb et risque d'être coupé selon l'affichage",
+      "Le mot 'lumineux' n'est confirmé par aucune photo claire du séjour avec lumière naturelle abondante, la photo n°4 de la chambre est même sombre"
+    ],
+    "current_title": "Studio lumineux, balcon vue mer, 2 min de la plage",
+    "suggested_titles": [
+      "Studio vue mer, balcon, plage à 2 min à pied",
+      "Studio face à la mer avec balcon, 2 min plage",
+      "Studio 32m² vue mer, balcon, proche plage"
+    ]
+  },
+  "top_priorities": [
+    {
+      "rank": 1,
+      "title": "Cohérence visuelle entre les photos à vérifier",
+      "current_issue": "Les 4 photos reçues montrent des ambiances très différentes : un balcon méditerranéen face à des falaises (photo n°1), un salon beige avec vue sur un jardin de maisons voisines (photo n°2), une cuisine en bois foncé très chargée (photo n°3) et une chambre mansardée sombre avec moquette verte (photo n°4), ce qui peut donner l'impression de logements différents plutôt qu'un seul studio.",
+      "expected_benefit": "Une galerie cohérente peut rassurer le voyageur sur le fait qu'il visualise bien le logement qu'il va réserver, plutôt que de semer le doute dès les premières secondes.",
+      "recommended_change": "Confirmer que les 4 photos appartiennent bien au même studio de 32 m² décrit dans le texte, et si oui, harmoniser leur sélection et leur traitement (luminosité, cadrage) pour qu'elles racontent une histoire cohérente du même lieu."
+    },
+    {
+      "rank": 2,
+      "title": "Vue mer du titre pas clairement illustrée dans le séjour",
+      "current_issue": "Le titre promet un 'balcon vue mer', ce qui est bien montré en photo n°1, mais la photo n°2 du séjour avec canapé montre une fenêtre donnant sur un jardin et des maisons voisines, sans mer visible.",
+      "expected_benefit": "Cela peut aider le voyageur à mieux comprendre d'où provient exactement la vue mer annoncée, et limiter une déception potentielle à l'arrivée.",
+      "recommended_change": "Si une photo du séjour avec vue mer existe dans la galerie complète, la positionner plus tôt pour appuyer immédiatement la promesse du titre ; sinon, ajouter une légende ou un recadrage qui évite toute confusion sur l'emplacement de la vue mer."
+    },
+    {
+      "rank": 3,
+      "title": "Photo de la chambre trop sombre",
+      "current_issue": "La photo n°4 montre la chambre avec un éclairage faible et un rendu terne (moquette verte, lumière du jour limitée), ce qui contraste avec le mot 'lumineux' utilisé dans le titre.",
+      "expected_benefit": "Une photo de chambre plus lumineuse peut renforcer la cohérence avec le titre et donner une impression plus engageante de l'espace nuit.",
+      "recommended_change": "Reprendre cette photo en journée avec les rideaux ouverts et éventuellement un éclairage d'appoint allumé, pour mieux refléter le lit double et donner une impression plus chaleureuse de la pièce."
+    }
+  ],
+  "guest_questions": [
+    "Est-ce que le balcon avec vue mer du titre correspond bien à celui de la photo n°1, avec la petite table et le cendrier ?",
+    "Combien de personnes maximum peuvent dormir dans ce studio ?",
+    "Y a-t-il le wifi et la climatisation ?",
+    "Pourquoi la cuisine (photo n°3) et la chambre (photo n°4) ont-elles un style si différent du salon beige (photo n°2) ?",
+    "La chambre semble sombre sur la photo n°4, est-ce qu'elle a une fenêtre donnant sur l'extérieur ou la mer aussi ?"
+  ],
+  "first_hesitation": "Le titre me promet un balcon avec vue mer, mais entre les photos je ne sais plus trop à quoi va ressembler le logement une fois sur place.",
+  "five_second_scores": {
+    "trust": 35,
+    "clarity": 35,
+    "desirability": 55,
+    "visual_impact": 70,
+    "differentiation": 55,
+    "perceived_value": 50
+  },
+  "information_sources": {
+    "visible": [
+      "Photo n°1 : vue mer et falaises depuis une ouverture avec balcon, petite table en bois et un siège visible",
+      "Photo n°2 : salon avec canapé beige, coussins, lampe et fenêtre donnant sur un jardin/maisons voisines",
+      "Photo n°3 : cuisine en bois foncé avec four encastré, plaques et crédence en carreaux",
+      "Photo n°4 : chambre mansardée avec lit double, bureau et fenêtre, ambiance sombre"
+    ],
+    "declared": [
+      "Studio de 32 m²",
+      "3e étage avec ascenseur",
+      "Face à la mer",
+      "Séjour avec canapé et table pour deux",
+      "Balcon avec deux fauteuils",
+      "Lit double",
+      "Kitchenette équipée (plaques, four, cafetière)",
+      "Salle de douche",
+      "Arrivée autonome par boîte à clés à partir de 16h",
+      "Plage à 2 minutes à pied, gare à 10 minutes, logement non-fumeur"
+    ],
+    "to_confirm": [
+      "Les 4 photos appartiennent-elles bien au même logement, étant donné les styles et ambiances très différents d'une pièce à l'autre",
+      "Le balcon de la photo n°1 est-il bien le balcon du studio décrit (deux fauteuils) ou un autre espace",
+      "La fenêtre du salon (photo n°2) donne sur un jardin/maisons et non sur la mer, à vérifier avec la promesse du titre",
+      "Présence du wifi et de la climatisation, non mentionnés dans le texte fourni"
+    ]
+  },
+  "description_analysis": {
+    "issues": [
+      "Le texte enchaîne toutes les informations (surface, étage, séjour, coin nuit, cuisine, salle de douche, arrivée, distances) en un seul bloc dense, ce qui demande un effort de lecture pour repérer un point précis comme l'heure d'arrivée ou la distance à la gare.",
+      "Aucune information sur le nombre de voyageurs maximum accueillis n'apparaît dans le texte fourni.",
+      "Aucune mention d'équipements numériques (wifi, télévision, climatisation) dans le texte fourni, alors que ce sont des critères fréquents de décision pour un voyageur.",
+      "Le prix n'apparaît pas dans les informations fournies."
+    ],
+    "missing_information": [
+      "Capacité d'accueil (nombre de personnes)",
+      "Présence ou non du wifi",
+      "Présence ou non de la climatisation",
+      "Durée ou conditions exactes du séjour minimum éventuel",
+      "Étage exact confirmé par une photo (le texte dit 3e étage avec ascenseur, mais aucune photo reçue ne montre l'extérieur de l'immeuble ni l'ascenseur)"
+    ],
+    "improved_description": "Studio de 32 m², situé au 3e étage avec ascenseur, face à la mer.\n\nLe séjour, équipé d'un canapé et d'une table pour deux personnes, s'ouvre sur un balcon meublé de deux fauteuils.\n\nLe coin nuit dispose d'un lit double. La kitchenette est équipée de plaques de cuisson, d'un four et d'une cafetière. Une salle de douche complète le logement.\n\nArrivée autonome dès 16 h grâce à une boîte à clés.\n\nLa plage se trouve à 2 minutes à pied, et la gare à 10 minutes.\n\nLogement non-fumeur."
+  },
+  "recommended_photo_order": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "listing_description_excerpt": "Studio de 32 m² au 3e étage avec ascenseur, face à la mer. Le séjour avec canapé et table pour deux ouvre sur un balcon avec deux fauteuils. Coin nuit avec lit double, kitchenette équipée (plaques, four, cafetière), salle de douche. Arrivée autonome avec boîte à clés à partir de 16 h. Plage à 2 minutes à pied, gare à 10 minutes. Logement non-fumeur."
+}
