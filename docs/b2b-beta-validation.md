@@ -88,3 +88,19 @@
 - [ ] Règles Booking.com confirmées dans un vrai extranet (description générée, règles du nom) : pages d'aide partenaire refusées en lecture automatique (403), règles affichées comme « à vérifier », jamais comme officielles
 - [ ] Production, avec ton accord : sauvegarde, migrations 0016 à 0020, `B2B_MODE=off`, `CRON_SECRET`, `AI_BUDGET_USD` (budget mensuel B2B : sans lui, aucune analyse B2B réelle n'est possible), plafond quotidien, puis fusion et déploiement, contrôles B2C, cron « off »
 - [ ] Comptes bêta, puis `B2B_MODE=beta` ; suivi hebdomadaire : coûts du registre, titres écartés, masquages, contradictions
+
+## 7. Annonces d'une conciergerie bêta-testeuse (procédure générique)
+
+Les données réelles d'une conciergerie ne vont jamais dans le dépôt : leur manifeste reste hors du projet (dossier de travail), comme les rapports produits.
+
+**Méthodes autorisées pour récupérer les données**
+- Airbnb : la lecture des données publiques de l'annonce par GuestMirror (le chemin produit, `extractAirbnbListing`, une lecture, sans IA) ; elle ne donne que la description publique résumée et les 5 premières photos analysées sur la galerie. Pour un rapport complet, l'import manuel (texte intégral, toutes les photos dans l'ordre de publication) fourni par la conciergerie reste préférable.
+- Booking.com : aucune lecture automatique dans GuestMirror ; import manuel uniquement (nom, description affichée, photos, caractéristiques). Seule la résolution d'un lien court (redirection, sans lire la page) sert à identifier l'établissement.
+
+**Autorisation écrite à obtenir avant tout import** (réponse par e-mail suffisante, conservée) :
+
+> Je soussigné(e) [nom], pour [conciergerie], déclare gérer les logements [liste avec plateformes et liens] pour le compte de leurs propriétaires, et disposer des droits nécessaires sur leurs textes et photos, y compris vis-à-vis de l'auteur des photos. J'autorise GuestMirror, pour un test de son service : (1) à copier ces textes et photos dans son environnement de test, hébergé dans l'Union européenne ; (2) à les faire analyser par le service d'intelligence artificielle de son prestataire Anthropic (traitement aux États-Unis) ; (3) à produire des rapports d'optimisation qui me seront remis. GuestMirror s'engage à ne pas publier ces données ni ces rapports, à ne les utiliser que pour ce test, et à les supprimer de son environnement de test au plus tard 30 jours après la remise des rapports, ou à ma première demande.
+
+À vérifier avant envoi : la formulation juridique, et le régime de conservation des données d'Anthropic pour l'API (conditions commerciales en vigueur). Demander d'exclure toute photo où une personne est reconnaissable.
+
+**Remise des rapports** : les rapports Conciergerie sont privés au compte propriétaire et la préproduction est protégée. Les rapports de test se remettent donc en export (captures ou PDF) après ta relecture. L'accès privé de la conciergerie à GuestMirror passe par la mise en production de la bêta (avec ton accord), sur son propre compte.

@@ -1,7 +1,8 @@
-// Authentic-listing validation, step 2: the 6 approved real model calls on guestmirror-staging.
-//   node scripts/b2b-validation/run-staging.mjs <manifest.imported.json> --approved
-// 1) batch of the 3 imported properties (2 at a time);  2) meanwhile 2 B2C analyses (photos of the authorised
-// Airbnb listing, sent as a visitor would);  3) then a second, identical analysis of the Abritel property (stability).
+// Authentic-listing validation, step 2: the approved real model calls on guestmirror-staging.
+//   node scripts/b2b-validation/run-staging.mjs <manifest.imported.json> --approved [--stability=<platform>] [--b2c=0|2]
+// 1) one batch with every imported property (2 at a time);  2) meanwhile N B2C analyses (default 2) made with
+// GuestMirror's own licensed test photos (never the client's: their authorisation covers the B2B test only);
+// 3) then a second, identical analysis of one property (stability, default: the first listing).
 // B2B spending is capped by the database ledger (AI_BUDGET_USD on staging); B2C is not guarded by the ledger
 // (B2C is unchanged) and is limited here to exactly 2 analyses. Progress and cost are read from the database.
 // Prerequisites on staging (see docs/b2b-beta-validation.md): DEMO_MODE=false, B2B_MODE=beta, AI_BUDGET_USD,
@@ -31,6 +32,9 @@ const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0"), salt = crypto.ra
 await q(`insert into email_verifications (id, email, code_hash, expires_at, attempts, created_at) values ($1,$2,$3, now() + interval '10 minutes', 0, now())`, [crypto.randomUUID(), imp.email, `${salt}:${crypto.createHash("sha256").update(`${salt}:${imp.email}:${code}`).digest("hex")}`]);
 if (!(await ctx.request.post(`${U}/api/access/verify`, { data: { email: imp.email, code } })).ok()) throw new Error("login");
 const ids = Object.fromEntries(imp.listings.map((l) => [l.platform, l.propertyId]));
+const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=")[1];
+const stabilityPlatform = arg("stability", imp.listings[0].platform);
+const b2cCount = Number(arg("b2c", 2));
 
 async function waitBatch(batchId) {
   for (let i = 0; i < 90; i++) {
@@ -43,12 +47,13 @@ async function waitBatch(batchId) {
   await ctx.request.post(by(`/api/pro/batches/${batchId}/cancel`)); log("timeout: batch cancelled");
 }
 // 1 + 2
-const r1 = await (await ctx.request.post(`${U}/api/pro/batches`, { data: { propertyIds: [ids.airbnb, ids.booking, ids.abritel] } })).json();
+const r1 = await (await ctx.request.post(`${U}/api/pro/batches`, { data: { propertyIds: imp.listings.map((l) => l.propertyId) } })).json();
 if (!r1.batch) throw new Error("batch: " + JSON.stringify(r1).slice(0, 200));
 log("batch 1", r1.batch.id);
-const air = manifest.listings.find((l) => l.platform === "airbnb");
-const photos = fs.readdirSync(air.photos_dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort().slice(0, 4).map((f) => ({ base64: fs.readFileSync(path.join(air.photos_dir, f)).toString("base64"), mediaType: /\.png$/i.test(f) ? "image/png" : "image/jpeg" }));
-const b2c = await Promise.all([0, 1].map(async (i) => {
+// B2C probe photos: GuestMirror's own Unsplash-licensed test set (manifest.b2c_photos_dir), never the client's.
+const b2cDir = manifest.b2c_photos_dir;
+const photos = b2cCount ? fs.readdirSync(b2cDir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort().slice(0, 4).map((f) => ({ base64: fs.readFileSync(path.join(b2cDir, f)).toString("base64"), mediaType: /\.png$/i.test(f) ? "image/png" : "image/jpeg" })) : [];
+const b2c = await Promise.all(Array.from({ length: b2cCount }, (_, i) => i).map(async (i) => {
   await new Promise((x) => setTimeout(x, 5000 + i * 3000));
   const s = Date.now();
   const r = await fetch(by("/api/analyze"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: `staging+b2c-conc-${Date.now()}-${i}@example.com`, images: photos }) });
@@ -57,13 +62,14 @@ const b2c = await Promise.all([0, 1].map(async (i) => {
 }));
 log("B2C", JSON.stringify(b2c));
 await waitBatch(r1.batch.id);
-// 3 (stability): only if the first Abritel report exists
-const abritelDone = (await q(`select count(*)::int n from analyses where property_id=$1`, [ids.abritel]))[0].n;
+// 3 (stability): only if the first report of that property exists
+const stabilityId = ids[stabilityPlatform];
+const firstDone = stabilityId ? (await q(`select count(*)::int n from analyses where property_id=$1`, [stabilityId]))[0].n : 0;
 let r2 = null;
-if (abritelDone) {
-  r2 = await (await ctx.request.post(`${U}/api/pro/batches`, { data: { propertyIds: [ids.abritel] } })).json();
-  log("batch 2 (stability)", r2.batch?.id); if (r2.batch) await waitBatch(r2.batch.id);
-} else log("stability run skipped: no first Abritel report");
+if (firstDone) {
+  r2 = await (await ctx.request.post(`${U}/api/pro/batches`, { data: { propertyIds: [stabilityId] } })).json();
+  log(`batch 2 (stability, ${stabilityPlatform})`, r2.batch?.id); if (r2.batch) await waitBatch(r2.batch.id);
+} else log(`stability run skipped: no first ${stabilityPlatform} report`);
 const b2cEvents = await q(`select metadata from analytics_events where event_name like 'analysis_server_%' and created_at > $1 order by created_at`, [new Date(t0)]);
 fs.writeFileSync(importedPath.replace(/\.imported\.json$/, ".run.json"), JSON.stringify({ startedAt: new Date(t0), batches: [r1.batch.id, r2?.batch?.id].filter(Boolean), b2c, b2cEvents }, null, 2));
 log("done: now run report.mjs, then put staging back to DEMO_MODE=true and B2B_MODE=off and redeploy");

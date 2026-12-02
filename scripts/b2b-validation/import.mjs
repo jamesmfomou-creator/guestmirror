@@ -19,14 +19,23 @@ const MAX_PHOTOS = 10, MIN_PHOTOS = 4, MAX_B64 = 3_000_000;
 const problems = [], notes = [];
 const err = (k, s) => problems.push(`${k}: ${s}`);
 
-if (!Array.isArray(m.listings) || m.listings.length !== 3) err("manifest", "3 listings expected");
-const platforms = (m.listings ?? []).map((l) => l.platform).sort().join(",");
-if (platforms !== "abritel,airbnb,booking") err("manifest", `one Airbnb, one Booking.com and one Abritel listing expected (got ${platforms})`);
+if (!Array.isArray(m.listings) || m.listings.length < 1 || m.listings.length > 3) err("manifest", "1 to 3 listings expected");
+const platforms = (m.listings ?? []).map((l) => l.platform);
+if (new Set(platforms).size !== platforms.length) err("manifest", `one listing per platform (got ${platforms.join(",")})`);
 const seenHashes = new Map();
 for (const l of m.listings ?? []) {
   const k = l.key ?? "?";
+  l.kind = l.kind ?? "manual";
+  if (l.kind === "link") {
+    // Real dashboard path: the page is read by GuestMirror at analysis time (Airbnb only, public data, first 5 photos).
+    if (l.platform !== "airbnb" || !/^https:\/\/www\.airbnb\.[a-z.]+\/rooms\/\d+$/.test(l.url ?? "")) err(k, "link import: Airbnb room URL without tracking parameters expected");
+    if (!l.authorization || l.authorization.includes("…") || l.authorization.includes("<")) err(k, "written authorization reference missing");
+    if (!["excellente", "moyenne", "problemes", "inconnu"].includes(l.expected_tier)) err(k, "expected_tier must be excellente | moyenne | problemes | inconnu");
+    l._files = [];
+    continue;
+  }
   if (!l.authorization || l.authorization.includes("…") || l.authorization.includes("<")) err(k, "written authorization reference missing");
-  if (!["excellente", "moyenne", "problemes"].includes(l.expected_tier)) err(k, "expected_tier must be excellente | moyenne | problemes");
+  if (!["excellente", "moyenne", "problemes", "inconnu"].includes(l.expected_tier)) err(k, "expected_tier must be excellente | moyenne | problemes | inconnu");
   if (!l.name?.trim()) err(k, "name missing");
   if (!l.title?.trim()) err(k, "title missing");
   if (!l.description?.trim() || l.description.trim().length < 50) err(k, "description missing or shorter than 50 characters");
@@ -50,7 +59,7 @@ for (const l of m.listings ?? []) {
 for (const n of notes) console.log("NOTE ", n);
 for (const p of problems) console.log("ERROR", p);
 if (problems.length) { console.log(`\n${problems.length} problem(s): nothing imported.`); process.exit(1); }
-console.log(`\nManifest OK: ${m.listings.map((l) => `${l.key} (${l.platform}, ${l._files.length} photos)`).join(", ")}.`);
+console.log(`\nManifest OK: ${m.listings.map((l) => `${l.key} (${l.platform}, ${l.kind === "link" ? "link import" : `${l._files.length} photos`})`).join(", ")}.`);
 if (!IMPORT) { console.log("Check only. Re-run with --import to create the properties (no analysis is ever launched)."); process.exit(0); }
 
 const { default: pg } = await import("pg"); const { chromium } = await import("playwright");
@@ -67,6 +76,14 @@ if (!(await ctx.request.post(`${LOCAL}/api/access/verify`, { data: { email, code
 const out = { email, importedAt: new Date().toISOString(), listings: [] };
 for (const l of m.listings) {
   const f = l.facts ?? {};
+  if (l.kind === "link") {
+    const r = await ctx.request.post(`${LOCAL}/api/pro/properties`, { data: { kind: "link", url: l.url, name: l.name } });
+    if (!r.ok()) throw new Error(`${l.key}: property ${r.status()} ${await r.text()}`);
+    const { property } = await r.json();
+    out.listings.push({ key: l.key, platform: l.platform, kind: "link", url: l.url, propertyId: property.id, expected_tier: l.expected_tier, expected_issues: l.expected_issues ?? [] });
+    console.log("imported (link)", l.key, property.id);
+    continue;
+  }
   const res = await ctx.request.post(`${LOCAL}/api/pro/properties`, { data: { kind: "manual", name: l.name, platform: l.platform, title: l.title, description: l.description, city: f.city ?? null, propertyType: f.propertyType ?? null, guestCapacity: f.guestCapacity ? String(f.guestCapacity) : null } });
   if (!res.ok()) throw new Error(`${l.key}: property ${res.status()} ${await res.text()}`);
   const { property } = await res.json();
