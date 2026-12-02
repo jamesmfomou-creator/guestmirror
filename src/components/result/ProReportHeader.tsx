@@ -16,6 +16,8 @@ export interface ProReportHeaderProps {
   createdAt: string;
   photoCount: number;
   descriptionLength: number | null;
+  /** Read from the public listing page (link import): only the public summary and the first photos are seen. */
+  fromLink?: { galleryTotal: number | null } | null;
   sources: { declared: string[]; visible: string[]; to_confirm: string[] } | null;
   /** lib/proQuality.ts: masked recommendations and warnings (absent on older reports). */
   checks?: ProChecks | null;
@@ -76,18 +78,20 @@ export function ProReportHeader(p: ProReportHeaderProps) {
             <Images aria-hidden size={14} className="shrink-0" />
             <dt className="sr-only">Photos analysées</dt>
             <dd>
-              {p.photoCount} photo{p.photoCount > 1 ? "s" : ""} importée{p.photoCount > 1 ? "s" : ""} pour ce logement
+              {p.fromLink
+                ? `${p.photoCount === 1 ? "La première photo" : `Les ${p.photoCount} premières photos`} de la galerie${p.fromLink.galleryTotal && p.fromLink.galleryTotal > p.photoCount ? ` (sur au moins ${p.fromLink.galleryTotal} publiées)` : ""}`
+                : `${p.photoCount} photo${p.photoCount > 1 ? "s" : ""} importée${p.photoCount > 1 ? "s" : ""} pour ce logement`}
             </dd>
           </div>
           <div className="flex items-center gap-2 text-muted">
             <Type aria-hidden size={14} className="shrink-0" />
             <dt className="sr-only">Titre analysé</dt>
-            <dd>{p.listingTitle ? "Titre fourni" : "Pas de titre fourni"}</dd>
+            <dd>{p.fromLink ? "Titre lu sur l'annonce publique" : p.listingTitle ? "Titre fourni" : "Pas de titre fourni"}</dd>
           </div>
           <div className="flex items-center gap-2 text-muted">
             <FileText aria-hidden size={14} className="shrink-0" />
             <dt className="sr-only">Description analysée</dt>
-            <dd>{p.descriptionLength ? `Description fournie (${p.descriptionLength.toLocaleString("fr-FR")} caractères)` : "Pas de description fournie"}</dd>
+            <dd>{p.fromLink ? "Description publique lue sur l'annonce (peut n'être qu'un résumé)" : p.descriptionLength ? `Description fournie (${p.descriptionLength.toLocaleString("fr-FR")} caractères)` : "Pas de description fournie"}</dd>
           </div>
         </dl>
       </div>

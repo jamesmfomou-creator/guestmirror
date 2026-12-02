@@ -81,3 +81,11 @@ describe("pro rules added after the 2026-12-01 review", () => {
     expect(user).toContain("pas forcément l'ordre de publication");
   });
 });
+
+describe("link imports: what was not retrieved is never called absent", () => {
+  it("the pro rules say the public text may be a summary", () => {
+    const s = String(buildAnalysisRequest({ images: [img], input, platform: "airbnb", textSource: "link", pro: true }).system);
+    expect(s).toContain("peut n'en être qu'un résumé");
+    expect(s).toContain("n'apparaît pas dans le texte récupéré");
+  });
+});

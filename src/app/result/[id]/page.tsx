@@ -237,6 +237,7 @@ export default async function ResultPage({
           createdAt={analysis.created_at}
           photoCount={analysis.result.photo_coverage?.sent ?? images.length}
           descriptionLength={property?.manualDescription ? property.manualDescription.length : null}
+          fromLink={analysis.result.photo_coverage?.source === "airbnb_url" ? { galleryTotal: analysis.result.photo_coverage.galleryTotal } : null}
           sources={analysis.result.information_sources ?? null}
           checks={analysis.result.pro_checks ?? null}
         />
