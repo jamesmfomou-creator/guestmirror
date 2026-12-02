@@ -302,3 +302,19 @@ describe("Abritel title bounds, exact limits (20 to 40 characters)", () => {
     }
   });
 });
+
+describe("real conciergerie run of 2026-12-03: two false positives fixed", () => {
+  it("a photo whose recommendation suggests a bathroom does not 'show' a bathroom", () => {
+    const r = {
+      photo_analysis: [{ image_index: 10, score: 50, strengths: ["Montre le plan de travail"], weaknesses: ["Cinquième vue de la même cuisine"], recommendation: "À remplacer par une photo d'un espace non encore montré, comme la salle de bains." }],
+      weaknesses: [{ title: "Salle de bains absente des photos reçues", severity: "medium", explanation: "Aucune des 10 photos reçues ne montre la salle de bains.", recommendation: "" }],
+    };
+    expect(findContradictions(r as never)).toEqual([]);
+  });
+  it("'lave-linge' is not 'linge fourni'; appliances seen on a photo are accepted", () => {
+    const s: ProSources = { platform: "airbnb", title: "", description: "Cuisine équipée." };
+    expect(reviewDescription("Un lave-linge est à disposition.", s).unverifiedTerms).toEqual(["lave-linge"]);
+    expect(reviewDescription("Un lave-linge est à disposition.", s, ["Photo n°3 : lave-linge dans un cellier"]).unverifiedTerms).toEqual([]);
+    expect(reviewDescription("Linge de lit fourni.", s).unverifiedTerms).toEqual(["linge fourni"]);
+  });
+});

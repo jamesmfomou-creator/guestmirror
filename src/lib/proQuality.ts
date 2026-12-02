@@ -270,8 +270,8 @@ const CLAIM_TERMS: Claim[] = [
   ["terrasse", "terrasses?", null, true],
   ["parking", "parkings?|stationnement|garage", "parkings?|stationnement|garage|se garer", false],
   ["ascenseur", "ascenseurs?", null, false],
-  ["lave-vaisselle", "lave-?vaisselle", null, false],
-  ["lave-linge", "lave-?linge|machine a laver", null, false],
+  ["lave-vaisselle", "lave-?vaisselle", null, true],
+  ["lave-linge", "lave-?linge|machine a laver", null, true],
   ["sèche-linge", "seche-?linge", null, false],
   ["barbecue", "barbecue|plancha", null, true],
   ["jacuzzi / spa", "jacuzzi|spa|sauna|hammam", null, true],
@@ -279,7 +279,7 @@ const CLAIM_TERMS: Claim[] = [
   ["équipement bébé", "bebe|lit parapluie|chaise haute", null, false],
   ["vélos", "velos?", null, false],
   ["ménage", "menage", "menage|nettoyage", false],
-  ["linge fourni", "linge", "linge|draps|serviettes", false],
+  ["linge fourni", "linge (de lit|de maison|de toilette|fourni)|draps|serviettes", "linge|draps|serviettes", false],
   ["vue mer", "vue (sur la |sur )?mer", "vue (sur la |sur )?mer|face a la mer|vue sur l'ocean", true],
   ["plage", "plages?", null, false],
   ["centre-ville", "centre(-| )ville", "centre(-| )ville|hyper-?centre|coeur de (la )?ville", false],
@@ -362,9 +362,12 @@ function sentences(text: string): string[] {
 }
 
 export function findContradictions(result: Partial<AnalysisResult>): { field: string; element: string; photo: number }[] {
+  // What a photo SHOWS: its strengths, and its weaknesses unless they describe an absence. Never its
+  // recommendation ("remplace-la par une photo de la salle de bains" says the bathroom is NOT there).
+  const NOT_SHOWN = /(absente?s?|pas visibles?|non visibles?|aucune?|manque|non montree?s?|pas montree?s?|n'appara|non encore|pas encore)/;
   const photos = (result.photo_analysis ?? []).map((p) => ({
     index: p.image_index,
-    text: fold([...(p.strengths ?? []), ...(p.weaknesses ?? []), p.recommendation ?? ""].join(" ")),
+    text: fold([...(p.strengths ?? []), ...(p.weaknesses ?? []).filter((w) => !NOT_SHOWN.test(fold(w)))].join(" ")),
   }));
   const fields: [string, string][] = [
     ["summary", result.summary ?? ""],
