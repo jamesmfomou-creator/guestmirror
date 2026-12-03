@@ -200,6 +200,10 @@ export async function runAnalysis(
     title: content.title,
     description: content.description,
     facts: [content.facts.city, content.facts.propertyType, content.facts.guestCapacity, content.facts.bedroomCount, content.facts.bedCount, content.facts.bathroomCount],
+    // Only the photos the model received may be cited; the gallery size only from the public page's metadata.
+    photoCount: images.length,
+    galleryTotal: content.source === "link" ? content.galleryImageCount : null,
+    guestCapacity: content.facts.guestCapacity,
   });
   // The AI's own answer, untouched, kept with the report for audit (never shown as advice).
   let result = { ...quality.result, photo_coverage: coverage, pro_original: ai.result };

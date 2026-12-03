@@ -41,7 +41,7 @@ describe("replayed on the real staging reports (2026-12-01)", () => {
 
   it("Booking.com: the faithful description is ready, its two non-problems are dropped", () => {
     const r = reviewDescription(R.booking.description_analysis.improved_description, src("booking"));
-    expect(r).toEqual({ unverifiedTerms: [], unverifiedNumbers: [], register: "ok" });
+    expect(r).toEqual({ unverifiedTerms: [], unverifiedNumbers: [], register: "ok", visualOnlyTerms: [], distanceMismatches: [] });
     const { result, checks } = applyProQuality(R.booking, src("booking"));
     expect(checks.descriptionReady).toBe(true);
     expect(checks.droppedIssues).toBe(3); // "conforme à l'esprit Booking.com", the name-rules caveat, "rien à signaler"
@@ -166,7 +166,7 @@ describe("legitimate rewording is not flagged", () => {
     ["Arrivée à 16 h.", "Arrivée à partir de 16h00."],
     ["Boulangerie et marché à pied.", "Commerces accessibles à pied."],
   ])("%s → %s", (owner, proposed) => {
-    expect(reviewDescription(proposed, s(owner))).toEqual({ unverifiedTerms: [], unverifiedNumbers: [], register: "ok" });
+    expect(reviewDescription(proposed, s(owner))).toEqual({ unverifiedTerms: [], unverifiedNumbers: [], register: "ok", visualOnlyTerms: [], distanceMismatches: [] });
   });
   it("a visual feature the AI listed as visible on a photo is accepted, a non-visual one is not", () => {
     const visible = ["Photo n°1 : balcon avec deux fauteuils et vue sur la mer"];
@@ -244,6 +244,7 @@ describe("coherence: cover advice, order and declared facts", () => {
   const photos = [
     { image_index: 1, score: 70, strengths: ["Salon lumineux"], weaknesses: [], recommendation: "" },
     { image_index: 2, score: 60, strengths: ["Terrasse"], weaknesses: ["Rendu très lissé : vérifie qu'elle correspond bien à ton logement"], recommendation: "" },
+    { image_index: 3, score: 65, strengths: ["Chambre"], weaknesses: [], recommendation: "" },
   ];
   const base = { photo_analysis: photos, recommended_photo_order: [1, 2], top_priorities: [], weaknesses: [], summary: "", first_hesitation: "" };
   it("an unconditional cover advice for a doubtful photo is masked, a conditional one is kept", () => {

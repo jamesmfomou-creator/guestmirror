@@ -25,9 +25,26 @@ export interface ProReportHeaderProps {
 
 const PARIS = "Europe/Paris";
 
-function SourceList({ label, items, tone }: { label: string; items: string[]; tone: "fact" | "seen" | "check" }) {
+/** What the analysis did NOT see, from the coverage metadata only (never from the AI). */
+export function notAnalysedItems(photoCount: number, fromLink: { galleryTotal: number | null } | null | undefined): string[] {
+  if (fromLink) {
+    const total = fromLink.galleryTotal;
+    return [
+      total && total > photoCount
+        ? `${total === photoCount + 1 ? `Photo ${total}` : `Photos ${photoCount + 1} à ${total}`} de la galerie (au moins ${total} publiées)`
+        : "Les photos suivantes de la galerie, s'il y en a",
+      "Rubriques détaillées de l'annonce (équipements, règlement, horaires), avis voyageurs, prix et calendrier",
+    ];
+  }
+  return [
+    `Les photos de la galerie publiée qui n'ont pas été importées (seules les ${photoCount} photos importées ont été vues)`,
+    "Avis voyageurs, prix, calendrier et statistiques de la plateforme",
+  ];
+}
+
+function SourceList({ label, items, tone }: { label: string; items: string[]; tone: "fact" | "seen" | "check" | "none" }) {
   if (items.length === 0) return null;
-  const dot = tone === "fact" ? "bg-[#2c6b45]" : tone === "seen" ? "bg-[#b8522d]" : "bg-[#94531a]";
+  const dot = tone === "fact" ? "bg-[#2c6b45]" : tone === "seen" ? "bg-[#b8522d]" : tone === "check" ? "bg-[#94531a]" : "bg-[#a8a29e]";
   return (
     <div className="min-w-0">
       <p className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-muted">
@@ -120,10 +137,11 @@ export function ProReportHeader(p: ProReportHeaderProps) {
           <h2 id="pro-sources" className="text-[15px] font-semibold text-foreground">
             Ce que l&apos;analyse a pris en compte
           </h2>
-          <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <div className="mt-3 grid gap-x-6 gap-y-5 sm:grid-cols-2">
             <SourceList label="Déclaré dans ton texte" items={s.declared} tone="fact" />
-            <SourceList label="Visible sur les photos" items={s.visible} tone="seen" />
-            <SourceList label="À confirmer" items={s.to_confirm} tone="check" />
+            <SourceList label="Visible sur les photos (non confirmé)" items={s.visible} tone="seen" />
+            <SourceList label="À vérifier" items={s.to_confirm} tone="check" />
+            <SourceList label="Non analysé" items={notAnalysedItems(p.photoCount, p.fromLink)} tone="none" />
           </div>
         </section>
       )}

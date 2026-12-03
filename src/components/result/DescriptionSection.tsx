@@ -69,6 +69,16 @@ export function DescriptionSection({ result, pro = false }: { result: AnalysisRe
                   Ces éléments n&apos;apparaissent pas dans ton texte : {review.unverifiedTerms.map((t) => `« ${t} »`).join(", ")}. Garde-les seulement s&apos;ils sont exacts.
                 </p>
               )}
+              {(review.visualOnlyTerms ?? []).length > 0 && (
+                <p className="mt-1" data-description-visual-only>
+                  Vu seulement sur les photos, pas dans ton texte : {(review.visualOnlyTerms ?? []).map((t) => `« ${t} »`).join(", ")}. Confirme que c&apos;est bien disponible pour les voyageurs avant de publier.
+                </p>
+              )}
+              {(review.distanceMismatches ?? []).length > 0 && (
+                <p className="mt-1" data-description-distances>
+                  Distances différentes de ton texte : {(review.distanceMismatches ?? []).join(" ; ")}. Reprends la distance de ton texte.
+                </p>
+              )}
               {review.unverifiedNumbers.length > 0 && (
                 <p className="mt-1">Chiffres absents de ton texte : {review.unverifiedNumbers.join(", ")}. Vérifie-les.</p>
               )}

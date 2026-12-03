@@ -371,7 +371,7 @@ export default async function ResultPage({
             // sections, same content, whatever the order.
             switch (section) {
               case "weaknesses":
-                return <StrengthsWeaknesses key={section} result={report} matches={personal?.weaknessMatches} />;
+                return <StrengthsWeaknesses key={section} result={report} matches={personal?.weaknessMatches} pro={pro} />;
               case "cover":
                 return <CoverPhotoImpact key={section} result={report} />;
               case "title":

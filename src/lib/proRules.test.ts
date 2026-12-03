@@ -35,6 +35,12 @@ describe("a B2B request carries the pro rules on every platform", () => {
       expect(s).toContain("N'invente JAMAIS une caractéristique");
       expect(s).toContain("jamais au tutoiement");
       expect(s).toContain("photo n°");
+      // First beta-tester run (03/12/2026): visible is not confirmed, no placeholder sentence, only received photos, no platform rule as a fact.
+      expect(s).toContain("Cinq statuts à ne jamais confondre");
+      expect(s).toContain("jamais de phrase d'attente");
+      expect(s).toContain("cite uniquement les photos que tu as reçues");
+      expect(s).toContain("ne devient jamais « au centre »");
+      expect(s).toContain("n'affirme jamais ce que");
       expect(schema(r).properties).toHaveProperty("information_sources");
       expect(schema(r).required).toContain("information_sources");
       const user = JSON.stringify(r.messages[0].content);

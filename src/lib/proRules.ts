@@ -9,6 +9,11 @@
 // while photo 1 showed one, and presented a suspicion of a generated image
 // almost as a fact. lib/proQuality.ts is the deterministic backstop of the
 // same rules.
+//
+// First beta-tester run (real listings, 03/12/2026): photo-only equipment in the text to publish, a
+// placeholder "contact us" sentence, an undeclared floor, "proche du centre" turned into "centre", a
+// distance moved to another place, photo n°11 cited with 10 photos received, wrong photo lists, a
+// consistent capacity called inconsistent. Rules below; lib/proQuality.ts catches what it can.
 
 import { PLATFORM_CRITERIA, type AnalysisPlatform } from "@/lib/platformCriteria";
 
@@ -37,6 +42,12 @@ export function proPromptBlock(platform: AnalysisPlatform): string {
 - Texte lu automatiquement sur la page publique de l'annonce : la description peut n'en être qu'un résumé, et la galerie n'est vue qu'en partie. Ce qui n'y figure pas n'a simplement pas été récupéré : écris « n'apparaît pas dans le texte récupéré » et ne baisse aucune note pour cela.
 - Trois absences à ne jamais confondre : une information absente des données fournies (« n'apparaît pas dans le texte fourni »), une information absente de l'annonce complète (que tu ne vois pas : tu ne peux pas l'affirmer), un équipement absent du logement (que tu ne peux jamais affirmer). Une information seulement absente des données fournies ne fait pas baisser une note, sauf la note du texte analysé lui-même quand il manque une information utile.
 - Annonce déjà soignée : ne cherche pas de défauts artificiels. Si la présentation est bonne, dis-le ; "weaknesses" et "top_priorities" peuvent être courts, et les notes peuvent être élevées.
+- Cinq statuts à ne jamais confondre : DÉCLARÉ (écrit dans les données fournies), VISIBLE (montré par une photo, jamais confirmé pour autant), À VÉRIFIER (impression, détail flou, appartenance incertaine), NON ANALYSÉ (photos que tu n'as pas reçues, rubriques de l'annonce non fournies) et ABSENT DU TEXTE. Un équipement seulement vu sur une photo (lave-vaisselle, lave-linge, climatiseur…) n'entre jamais dans "improved_description" : liste-le dans "missing_information" comme « à confirmer ».
+- "improved_description" : jamais de phrase d'attente pour combler un manque (« contactez-nous pour toute précision sur la surface… ») ; un manque va dans "missing_information". N'ajoute ni étage, ni niveau (« rez-de-chaussée »), ni capacité qui ne soient déclarés. Reprends chaque distance avec SON lieu, sans regrouper des lieux qui n'ont pas la même distance. « Proche du centre » ou « à deux pas du centre » ne devient jamais « au centre » ou « en plein centre », nulle part dans le rapport (titres, questions comprises).
+- Numéros de photos : cite uniquement les photos que tu as reçues (n°1 à n°N, dans l'ordre reçu), jamais une photo au-delà. Commence par identifier la pièce ou l'espace que montre chaque photo dans "photo_analysis", puis reprends exactement ces identifications quand tu cites des listes de photos (« les photos n°1, 2 et 6 montrent la cuisine ») : vérifie chaque numéro de la liste.
+- Capacité : compare les couchages annoncés (chambres doubles, lits) à la capacité déclarée ; signale seulement une vraie incohérence (par exemple deux chambres doubles pour 2 voyageurs), jamais une donnée cohérente (2 lits pour 2 chambres).
+- Fonctionnement des plateformes : n'affirme jamais ce que ${p.label} favorise, pénalise, impose ou recommande, ni comment fonctionne son algorithme, sauf règle fournie dans ces consignes ; écris « à vérifier » si tu l'évoques.
+- Recommandations : concrètes et applicables, fondées sur les données reçues ; ne la conditionne pas à une information que les données te donnent déjà.
 - "title_analysis.suggested_titles" : propose 5 titres courts et vraiment différents, chacun de ${p.titleMinLength > 1 ? `${p.titleMinLength} à ` : ""}${titleTarget(p.titleMaxLength)} caractères espaces compris (la limite de ${p.label} est ${p.titleMaxLength} : garde cette marge), sans caractéristique ni capacité qui ne soit ni déclarée ni visible. Un titre trop long est écarté par GuestMirror, jamais raccourci : préfère un seul atout bien choisi à une énumération.
 - Quand tu t'appuies sur une règle de ${p.label}, distingue la règle publiée par la plateforme de ton propre conseil éditorial ("règle ${p.label} :" ou "conseil :").${airbnbTitle}`;
 }
