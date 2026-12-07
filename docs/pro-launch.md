@@ -26,7 +26,9 @@ production sans le feu vert du propriétaire.
      `price_1UcTwoAV5mFz3N4JQYUbaTPp`, 34,90 € TTC/mois, aucun abonné existant) ;
    - Paramètres > Billing > Revenue recovery : activer les relances (Smart Retries) et les e-mails
      de paiement échoué au client ;
-   - vérifier que l'endpoint webhook live a toujours ses 12 événements.
+   - libellé bancaire du produit : « GUESTMIRROR PRO » (le compte partagé affiche sinon
+     « JAMESCABORT.COM » sur le relevé et « nexgenius.fr » en tête de page de paiement) ;
+   - vérifier que l'endpoint webhook live a toujours ses 12 événements (vérifié le 7/12 : OK).
 5. **Fusion `pro-v1` → `main`, push** (déploiement Vercel). Vérifier : `/pricing` montre
    « Choisir GuestMirror Pro », `/pro` demande l'e-mail, la tâche planifiée répond 200 dans les logs.
 6. **Premier achat réel de contrôle** avec l'adresse du propriétaire, puis remboursement
@@ -51,12 +53,21 @@ Un crédit consommé à tort (rapport inexploitable) se rend sans rembourser :
 Une analyse qui échoue de notre côté (IA, extraction, budget atteint) ne consomme **jamais** de
 crédit : rien à rendre.
 
-## 3. Retour en arrière
+## 3. Retour en arrière (problème critique)
 
-- Fermer la vente sans toucher aux abonnés : `NEXT_PUBLIC_PRO_SALES_OPEN` vide puis redéploiement
-  (la carte repasse « Bientôt disponible », `/api/pro/checkout` refuse).
-- Suspendre tout le B2B (analyses comprises) : `B2B_MODE=off` puis redéploiement. Les abonnés gardent
-  leurs droits Stripe ; prévenir et rembourser au prorata si la suspension dure.
+Du plus léger au plus fort ; aucun ne touche au B2C ni au test du paywall.
+
+1. **Fermer la vente, garder les abonnés** : Vercel > `NEXT_PUBLIC_PRO_SALES_OPEN` vide, puis
+   Redeploy. La carte repasse « Bientôt disponible », `/pro` et `/api/pro/checkout` refusent.
+2. **Suspendre les analyses Pro** (IA, quotas) : `B2B_MODE=off` puis Redeploy. La tâche planifiée
+   ne lit plus la file, les espaces Pro affichent « pas encore ouvert ». Les abonnés gardent leurs
+   droits Stripe : les prévenir, et rembourser au prorata si la suspension dure.
+3. **Revenir au code d'avant Pro** : Vercel > Deployments > le déploiement précédent > « Promote to
+   Production » (instantané). Les migrations 0016-0021 sont additives : le code d'avant fonctionne
+   avec elles, inutile de les annuler.
+4. **Annuler une migration** (dernier recours) : chaque fichier contient son rollback en tête.
+   Ne le faire que si une migration est en cause, après sauvegarde.
+5. **Paiement anormal** : Stripe > l'abonnement > Annuler immédiatement + Rembourser (§2).
 
 ## 4. Suivi
 
