@@ -43,6 +43,22 @@ describe("weekly comparison (paywall plan)", () => {
     }
   });
 
+  it("GuestMirror Pro subscriptions are counted apart, never in the B2C experiment figures", () => {
+    const w = computeWeek(
+      [
+        ev("free_result_viewed", "v1", {}, "a1"),
+        ev("subscription_started", "pro1", { plan: "conciergerie", offer: "conciergerie", price: 34.9, stripe_subscription_id: "sub_1" }),
+        ev("payment_completed", "v1", { offer: "one_time", amount: 790, stripe_payment_intent_id: "pi_9" }, "a1"),
+      ],
+      meta
+    );
+    expect(w.paymentsByOffer.conciergerie).toBe(1);
+    expect(w.revenueByOffer.conciergerie).toBe(34.9);
+    expect(w.payments).toBe(1);
+    expect(w.revenue).toBe(7.9);
+    expect(w.revenuePerResultViewer).toBe(7.9);
+  });
+
   it("an empty or not-started window gives zeros and null rates", () => {
     const w = computeWeek([], { ...meta, started: false });
     expect(w.hoursCovered).toBe(0);

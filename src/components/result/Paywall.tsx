@@ -331,7 +331,7 @@ export function Paywall({
             </Button>
           }
           proAction={
-            <ProComingSoon className="mt-6" />
+            <ProComingSoon className="mt-6" source="paywall_control" />
           }
           lifetimeAction={
             <Button

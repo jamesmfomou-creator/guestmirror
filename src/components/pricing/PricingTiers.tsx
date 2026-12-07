@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { OFFERS, formatEur } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+import { proSalesOpen } from "@/lib/proOffer";
 
 // /pricing (owner's hierarchy, 2026-12-07): three cards, the 7,90 € offer
 // emphasised (B2C conversion first), GuestMirror Pro visible but quiet (private
@@ -46,10 +47,10 @@ export function PricingTiers({
       audience: "Pour les professionnels",
       name: "GuestMirror Pro",
       price: formatEur(OFFERS.conciergerie.amountEur),
-      sub: "par mois · Bientôt disponible",
+      sub: proSalesOpen() ? `par mois · ${OFFERS.conciergerie.quotaPerPeriod} analyses` : "par mois · Bientôt disponible",
       features: ["Airbnb et Booking.com (import manuel)", "Plusieurs logements", "Analyses groupées", "Rapports PDF professionnels"],
       action: proAction,
-      note: "Sans engagement · Résiliable à tout moment",
+      note: proSalesOpen() ? "Accès immédiat · Sans engagement · Résiliable à tout moment" : "Sans engagement · Résiliable à tout moment",
     },
     {
       key: "lifetime",

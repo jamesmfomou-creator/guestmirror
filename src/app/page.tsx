@@ -236,7 +236,7 @@ export default async function LandingPage() {
               </CtaTrackedButton>
             }
             proAction={
-              <ProComingSoon className="mt-6" />
+              <ProComingSoon className="mt-6" source="landing" />
             }
             lifetimeAction={
               <CtaTrackedButton
@@ -250,7 +250,7 @@ export default async function LandingPage() {
               </CtaTrackedButton>
             }
             campaignProAction={
-              <ProComingSoon className="mt-6" />
+              <ProComingSoon className="mt-6" source="landing" />
             }
             campaignLifetimeAction={
               <CtaTrackedButton

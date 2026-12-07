@@ -12,4 +12,8 @@ export const SUPABASE_CONFIGURED = Boolean(
 
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
-export const EMAIL_CONFIGURED = Boolean(process.env.RESEND_API_KEY);
+// Preproduction switch (guestmirror-staging): EMAIL_DELIVERY_DISABLED=1 keeps
+// RESEND_API_KEY in place but no email can leave -- every sender goes
+// through lib/email.ts, which checks EMAIL_CONFIGURED. Never set in production.
+export const EMAIL_DELIVERY_DISABLED = process.env.EMAIL_DELIVERY_DISABLED === "1";
+export const EMAIL_CONFIGURED = Boolean(process.env.RESEND_API_KEY) && !EMAIL_DELIVERY_DISABLED;

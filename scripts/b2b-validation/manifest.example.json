@@ -1,0 +1,44 @@
+{
+  "account_tag": "authentic-1",
+  "listings": [
+    {
+      "key": "airbnb-excellente",
+      "platform": "airbnb",
+      "expected_tier": "excellente",
+      "expected_issues": [],
+      "authorization": "Accord écrit de <propriétaire / gestionnaire>, reçu le JJ/MM/AAAA (référence interne)",
+      "name": "Nom interne du logement",
+      "title": "Titre exactement tel que publié",
+      "description": "Description exactement telle que publiée",
+      "facts": { "city": "Ville", "propertyType": "Appartement", "guestCapacity": "4", "bedrooms": 2, "beds": 2, "bathrooms": 1 },
+      "photos_dir": "/chemin/vers/photos-airbnb",
+      "photo_order_known": true
+    },
+    {
+      "key": "booking-moyenne",
+      "platform": "booking",
+      "expected_tier": "moyenne",
+      "expected_issues": ["problème attendu 1", "problème attendu 2"],
+      "authorization": "…",
+      "name": "…",
+      "title": "Nom de l'établissement tel que publié",
+      "description": "…",
+      "facts": { "city": "…" },
+      "photos_dir": "/chemin/vers/photos-booking",
+      "photo_order_known": true
+    },
+    {
+      "key": "abritel-problemes",
+      "platform": "abritel",
+      "expected_tier": "problemes",
+      "expected_issues": ["problème attendu 1", "problème attendu 2", "problème attendu 3"],
+      "authorization": "…",
+      "name": "…",
+      "title": "…",
+      "description": "…",
+      "facts": { "city": "…" },
+      "photos_dir": "/chemin/vers/photos-abritel",
+      "photo_order_known": false
+    }
+  ]
+}

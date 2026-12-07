@@ -6,6 +6,7 @@ import { getLoaderVariant } from "@/lib/loaderExperiment";
 import { getOnboardingVariant } from "@/lib/onboardingExperiment";
 import { JOURNEY_VERSION, OFFER_CARD_VERSION, RESULT_VERSION } from "@/lib/resultVersion";
 import { PRICING_VERSION } from "@/lib/plans";
+import { proSalesOpen } from "@/lib/proOffer";
 
 /**
  * Full set of event names this app can emit. Exported as a plain array
@@ -13,6 +14,13 @@ import { PRICING_VERSION } from "@/lib/plans";
  * incoming event names against the exact same list -- one source of truth.
  */
 export const ANALYTICS_EVENTS = [
+  // B2B v1 dashboard (/espace/logements). Server-side b2b_* events (property
+  // added, batch created, item completed...) are written by lib/b2b/runtime.ts.
+  "b2b_dashboard_viewed",
+  "b2b_batch_started",
+  "b2b_batch_finished",
+  "b2b_header_add_clicked",
+  "b2b_report_back_clicked",
   // Core funnel: landing -> payment.
   "landing_view",
   "cta_test_clicked",
@@ -230,6 +238,12 @@ export const ANALYTICS_EVENTS = [
   "listing_preview_toggled",
   "listing_preview_cta_clicked",
   "listing_preview_unavailable",
+  // GuestMirror Pro (lib/proOffer.ts): CTA on a pricing card (source), the
+  // /pro page, the checkout started, the PDF export of a report.
+  "pro_cta_clicked",
+  "pro_signup_viewed",
+  "pro_checkout_started",
+  "pro_report_pdf_clicked",
 ] as const;
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
@@ -281,6 +295,9 @@ export function track(event: AnalyticsEvent, props?: Props) {
     offer_card_version: OFFER_CARD_VERSION,
     // Fixed experiment configuration (lib/experimentFreeze.ts), if any.
     experiment_config: EXPERIMENT_FREEZE.active ? EXPERIMENT_FREEZE.id : undefined,
+    // GuestMirror Pro sales switch (lib/proOffer.ts): separates the B2C
+    // experiment's periods before / after Pro can be bought.
+    pro_sales: proSalesOpen() ? "open" : "closed",
   };
 
   try {

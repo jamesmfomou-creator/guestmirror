@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import type { Ratio, WeekStats, WeeklyComparison } from "@/lib/admin/weeklyComparison";
+import { proSalesOpenedAt } from "@/lib/proOffer";
 
 const eur = (n: number | null) => (n === null ? "—" : n.toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 3 }));
 const pct = (r: Ratio) => (r.rate === null ? "—" : `${(r.rate * 100).toFixed(1).replace(".", ",")} %`);
@@ -34,10 +35,11 @@ const ROWS: Row[] = [
   { label: "Checkouts accès à vie", hint: "visiteurs (checkout_started)", kind: "n", get: (w) => w.checkoutsByOffer.lifetime },
   { label: "Paiements 7,90 € confirmés", hint: "webhook Stripe", kind: "n", get: (w) => w.paymentsByOffer.one_time },
   { label: "Paiements accès à vie confirmés", hint: "webhook Stripe", kind: "n", get: (w) => w.paymentsByOffer.lifetime },
-  { label: "Nouveaux abonnements Conciergerie", hint: "offre retirée de la vente, abonnés existants inchangés", kind: "n", get: (w) => w.paymentsByOffer.conciergerie },
   { label: "CA 7,90 €", hint: "", kind: "eur", get: (w) => w.revenueByOffer.one_time },
   { label: "CA accès à vie", hint: "", kind: "eur", get: (w) => w.revenueByOffer.lifetime },
-  { label: "CA nouveaux paiements", hint: "hors renouvellements", kind: "eur", get: (w) => w.revenue },
+  { label: "CA B2C (7,90 € + accès à vie)", hint: "nouveaux achats, hors Pro et renouvellements", kind: "eur", get: (w) => w.revenue },
+  { group: "B2B — GuestMirror Pro", label: "Nouveaux abonnements GuestMirror Pro", hint: "34,90 €/mois, souscrits depuis /pro (hors expérimentation B2C)", kind: "n", get: (w) => w.paymentsByOffer.conciergerie },
+  { label: "CA 1ers paiements GuestMirror Pro", hint: "renouvellements comptés plus bas", kind: "eur", get: (w) => w.revenueByOffer.conciergerie },
   { label: "Renouvellements d'abonnement", hint: "hors funnel : anciens abonnés Plus / Conciergerie", kind: "n", get: (w) => w.renewals.count },
   { label: "CA renouvellements", hint: "", kind: "eur", get: (w) => w.renewals.revenue },
 ];
@@ -50,6 +52,12 @@ export function WeeklyComparisonSection({ data }: { data: WeeklyComparison }) {
         Expérimentation séquentielle à 100 % (configuration <b>{data.configId}</b>,{" "}
         {data.experimentOn ? "paywall v2_plan actif" : "paywall v2_plan non actif"}), comparée aux deux semaines précédentes.
         Ce n&apos;est pas un test A/B : les semaines diffèrent aussi par le trafic, la saison et le Black Friday (jusqu&apos;au 30/11).
+      </p>
+      <p className="mt-2 text-xs text-muted">
+        <b>GuestMirror Pro</b> :{" "}
+        {proSalesOpenedAt()
+          ? `vente ouverte le ${new Date(proSalesOpenedAt()!).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })} (heure de Paris), pendant l'expérimentation. Les événements portent pro_sales=open à partir de là ; les indicateurs B2C ci-dessous excluent les abonnements Pro.`
+          : "vente non ouverte."}
       </p>
       <p className="mt-2 rounded-lg border border-score-mid/30 bg-score-mid/[0.06] px-3 py-2 text-xs leading-relaxed text-muted">
         <b>Petit échantillon.</b> Avec quelques ventes par semaine, un écart d&apos;une ou deux ventes change les taux du simple au

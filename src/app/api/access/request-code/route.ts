@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAnalysis, listAnalysesByEmail } from "@/lib/store";
+import { listAnalysesByEmail } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getSubscriptionByEmail } from "@/lib/subscriptions";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { currentIdentity, requestAccessCode } from "@/lib/access/session";
@@ -11,6 +12,7 @@ import { SUPABASE_CONFIGURED } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { clientIp, ipCounterKey } from "@/lib/analyzeRateLimit";
 import { hashIdentifier } from "@/lib/serverSecret";
+import { proSalesOpen } from "@/lib/proOffer";
 
 // Sends a verification code proving the visitor reads a mailbox. Three uses:
 //
@@ -34,7 +36,7 @@ import { hashIdentifier } from "@/lib/serverSecret";
 
 const bodySchema = z.union([
   z.object({ analysisId: z.string().uuid(), purpose: z.enum(["rights", "ownership"]).optional() }),
-  z.object({ email: z.string().trim().email().max(254), purpose: z.enum(["continue", "account"]) }),
+  z.object({ email: z.string().trim().email().max(254), purpose: z.enum(["continue", "account", "pro_signup"]) }),
 ]);
 const NO_STORE = { "Cache-Control": "no-store" };
 const CONTINUE_CODES_PER_IP_HOUR = 10;
@@ -115,6 +117,10 @@ export async function POST(req: NextRequest) {
     if (!(await continueAllowedFromIp(req))) {
       return json({ ok: false, error: "Trop de codes demandés depuis ce réseau. Réessaie dans une heure." }, 429);
     }
+    // "pro_signup": a new professional creates their account (/pro) -- any
+    // address, while Pro sales are open; same per-network and per-address
+    // limits as "continue". Closed: the silent answer below.
+    if (body.purpose === "pro_signup" && !proSalesOpen()) return json({ ok: true, sentTo: maskEmail(email) });
     if (body.purpose === "account" && !(await hasUsedGuestMirror(email))) {
       // Same answer as a real send: never reveal whether an address is a customer.
       return json({ ok: true, sentTo: maskEmail(email) });
@@ -122,7 +128,7 @@ export async function POST(req: NextRequest) {
     return send(email);
   }
 
-  const analysis = await getAnalysis(body.analysisId);
+  const analysis = await getAnalysisForViewer(body.analysisId);
   if (!analysis?.email) return json({ ok: false, error: "Rapport introuvable." }, 404);
 
   if (body.purpose === "ownership") {

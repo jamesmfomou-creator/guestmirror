@@ -67,6 +67,7 @@ export interface WeekStats {
   checkoutsByOffer: Record<OfferKey, number>;
   paymentsByOffer: Record<OfferKey, number>;
   revenueByOffer: Record<OfferKey, number>;
+  /** B2C only (7,90 € + lifetime); GuestMirror Pro subscriptions are paymentsByOffer.conciergerie. */
   payments: number;
   revenue: number;
   renewals: { count: number; revenue: number };
@@ -125,19 +126,26 @@ export function computeWeek(events: WEvent[], meta: { key: string; label: string
   const newPayments = paymentRows.filter((e) => !isRenewalPayment(e));
   const paymentsByOffer = zeroOffers();
   const revenueByOffer = zeroOffers();
-  for (const p of newPayments) {
+  const offerOf = (p: WEvent): OfferKey => {
     const o = (str(p, "offer") ?? str(p, "plan")) as OfferKey | null;
-    const key: OfferKey = o && OFFERS.includes(o) ? o : p.event_name === "subscription_started" ? "conciergerie" : "one_time";
+    return o && OFFERS.includes(o) ? o : p.event_name === "subscription_started" ? "conciergerie" : "one_time";
+  };
+  for (const p of newPayments) {
+    const key = offerOf(p);
     paymentsByOffer[key] += 1;
     revenueByOffer[key] += paymentEventRevenueEur(p as never);
   }
-  const revenue = newPayments.reduce((s, p) => s + paymentEventRevenueEur(p as never), 0);
+  // B2C (7,90 € and lifetime) vs B2B (GuestMirror Pro = the Conciergerie price):
+  // the paywall experiment is read on B2C sales only; Pro subscriptions are
+  // reported apart (they start from /pro, not from the result page).
+  const b2cPayments = newPayments.filter((p) => offerOf(p) !== "conciergerie");
+  const revenue = b2cPayments.reduce((s, p) => s + paymentEventRevenueEur(p as never), 0);
 
   // Cohorts: who among the window's result viewers / paywall viewers / ...
   // paid. A payment is linked to a visitor through its analysis (the visitor
   // who viewed that analysis' result) or its own anonymous_id.
-  const paidAnalyses = new Set(newPayments.map(analysisOf).filter((v): v is string => Boolean(v)));
-  const paidAnon = visitors(newPayments);
+  const paidAnalyses = new Set(b2cPayments.map(analysisOf).filter((v): v is string => Boolean(v)));
+  const paidAnon = visitors(b2cPayments);
   const viewersOfPaid = new Set(
     resultViewerRows.filter((e) => paidAnalyses.has(analysisOf(e) ?? "")).map((e) => e.anonymous_id).filter((v): v is string => Boolean(v))
   );
@@ -170,7 +178,7 @@ export function computeWeek(events: WEvent[], meta: { key: string; label: string
     checkoutsByOffer,
     paymentsByOffer,
     revenueByOffer: Object.fromEntries(OFFERS.map((o) => [o, Math.round(revenueByOffer[o] * 100) / 100])) as Record<OfferKey, number>,
-    payments: newPayments.length,
+    payments: b2cPayments.length,
     revenue: Math.round(revenue * 100) / 100,
     renewals: { count: renewalRows.filter((e) => e.event_name === "payment_completed").length, revenue: Math.round(renewalRows.filter((e) => e.event_name === "payment_completed").reduce((s, p) => s + paymentEventRevenueEur(p as never), 0) * 100) / 100 },
     paymentPerResultViewer: ratio(payingResultViewers, resultViewers.size),

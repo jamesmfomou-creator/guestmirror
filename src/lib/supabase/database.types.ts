@@ -27,6 +27,11 @@ export interface Database {
           promo_code: string | null;
           attempt_id: string | null;
           goal: string | null;
+          // supabase/migrations/0016_b2b_portfolio.sql
+          platform: string | null;
+          source: string | null;
+          property_id: string | null;
+          batch_item_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -49,6 +54,10 @@ export interface Database {
           promo_code?: string | null;
           attempt_id?: string | null;
           goal?: string | null;
+          platform?: string | null;
+          source?: string | null;
+          property_id?: string | null;
+          batch_item_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -371,6 +380,104 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["promo_codes"]["Insert"]>;
         Relationships: [];
       };
+      // supabase/migrations/0016_b2b_portfolio.sql
+      properties: {
+        Row: {
+          id: string;
+          owner_email: string;
+          name: string;
+          platform: string;
+          source: string;
+          listing_url: string | null;
+          pms_provider: string | null;
+          external_ref: string | null;
+          manual_title: string | null;
+          manual_description: string | null;
+          image_paths: string[];
+          city: string | null;
+          property_type: string | null;
+          guest_capacity: string | null;
+          nightly_price: string | null;
+          archived_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_email: string;
+          name: string;
+          platform?: string;
+          source?: string;
+          listing_url?: string | null;
+          pms_provider?: string | null;
+          external_ref?: string | null;
+          manual_title?: string | null;
+          manual_description?: string | null;
+          image_paths?: string[];
+          city?: string | null;
+          property_type?: string | null;
+          guest_capacity?: string | null;
+          nightly_price?: string | null;
+          archived_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["properties"]["Insert"]>;
+        Relationships: [];
+      };
+      batch_runs: {
+        Row: { id: string; owner_email: string; status: string; total: number; created_at: string; finished_at: string | null; notify_claimed_at: string | null; notified_at: string | null };
+        Insert: { id?: string; owner_email: string; status?: string; total: number; created_at?: string; finished_at?: string | null; notify_claimed_at?: string | null; notified_at?: string | null };
+        Update: Partial<Database["public"]["Tables"]["batch_runs"]["Insert"]>;
+        Relationships: [];
+      };
+      // supabase/migrations/0019_b2b_beta_hardening.sql
+      b2b_beta_access: {
+        Row: { email: string; note: string | null; created_at: string };
+        Insert: { email: string; note?: string | null; created_at?: string };
+        Update: Partial<Database["public"]["Tables"]["b2b_beta_access"]["Insert"]>;
+        Relationships: [];
+      };
+      batch_items: {
+        Row: {
+          id: string;
+          batch_id: string;
+          property_id: string;
+          position: number;
+          status: string;
+          analysis_id: string | null;
+          error_code: string | null;
+          credit_source: string | null;
+          attempts: number;
+          started_at: string | null;
+          finished_at: string | null;
+          created_at: string;
+          credit_reserved_at: string | null;
+          next_attempt_at: string | null;
+          ai_result: unknown;
+          ai_result_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          batch_id: string;
+          property_id: string;
+          position: number;
+          status?: string;
+          analysis_id?: string | null;
+          error_code?: string | null;
+          credit_source?: string | null;
+          attempts?: number;
+          started_at?: string | null;
+          finished_at?: string | null;
+          created_at?: string;
+          credit_reserved_at?: string | null;
+          next_attempt_at?: string | null;
+          ai_result?: unknown;
+          ai_result_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["batch_items"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -383,6 +490,29 @@ export interface Database {
       consume_analysis_credit: {
         Args: { p_grant_id: string; p_analysis_id: string };
         Returns: { outcome: string; source: string | null; used: number; quota: number; extra_remaining: number }[];
+      };
+      // supabase/migrations/0016_b2b_portfolio.sql
+      claim_next_batch_item: {
+        Args: { p_batch_id: string; p_stale_after?: string };
+        Returns: Database["public"]["Tables"]["batch_items"]["Row"][];
+      };
+      // supabase/migrations/0017_b2b_reliability.sql
+      claim_b2b_item: {
+        Args: { p_batch_id: string; p_max_running?: number; p_stale_after?: string; p_max_attempts?: number };
+        Returns: { outcome: string; item: Database["public"]["Tables"]["batch_items"]["Row"] | null }[];
+      };
+      // supabase/migrations/0018_b2b_background.sql
+      claim_any_b2b_item: {
+        Args: { p_max_per_account?: number; p_max_global?: number; p_daily_cap?: number; p_max_attempts?: number; p_stale_after?: string };
+        Returns: { outcome: string; item: Database["public"]["Tables"]["batch_items"]["Row"] | null; owner_email: string | null }[];
+      };
+      reserve_b2b_credit: {
+        Args: { p_item_id: string; p_grant_id: string; p_stale_after?: string };
+        Returns: string;
+      };
+      create_b2b_batch: {
+        Args: { p_owner: string; p_property_ids: string[] };
+        Returns: string | null;
       };
     };
   };

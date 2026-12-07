@@ -175,7 +175,7 @@ function CreditCard({
     <div className="mx-auto mt-6 max-w-xl">
       <div className="card border-2! border-accent! p-6 text-center sm:p-7">
         <span className="inline-flex items-center rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent-hover">
-          Conciergerie
+          GuestMirror Pro
         </span>
         <CreditCounters remaining={remaining} quota={quota} extraRemaining={extraRemaining} />
         {blockedReason === null ? (
@@ -195,7 +195,7 @@ function CreditCard({
               `Tu as utilisé tes ${quota} analyses de ce mois-ci.${renewal ? ` Elles se renouvellent le ${renewal}.` : ""}`}
             {blockedReason === "payment_failed" &&
               "Le dernier paiement de ton abonnement a échoué : mets à jour ton moyen de paiement pour retrouver tes analyses."}
-            {blockedReason === "period_ended" && "Ton abonnement Conciergerie n'est plus actif."}
+            {blockedReason === "period_ended" && "Ton abonnement GuestMirror Pro n'est plus actif."}
           </p>
         )}
         {canBuyAddon && (

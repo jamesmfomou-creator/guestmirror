@@ -28,7 +28,7 @@ export default function PricingPage() {
             </CtaTrackedButton>
           }
           proAction={
-            <ProComingSoon />
+            <ProComingSoon source="pricing_page" />
           }
           lifetimeAction={
             <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="w-full! rounded-2xl! text-[15px]" ctaLocation="pricing_page_lifetime">

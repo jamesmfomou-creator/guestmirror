@@ -33,7 +33,7 @@ export interface Offer {
 
 export const OFFERS: Record<OfferId, Offer> = {
   one_time: { id: "one_time", name: "Analyse unique", amountEur: 7.9, checkoutMode: "payment", quotaPerPeriod: null },
-  conciergerie: { id: "conciergerie", name: "Conciergerie", amountEur: 34.9, checkoutMode: "subscription", quotaPerPeriod: 20 },
+  conciergerie: { id: "conciergerie", name: "GuestMirror Pro", amountEur: 34.9, checkoutMode: "subscription", quotaPerPeriod: 20 },
   lifetime: { id: "lifetime", name: "Accès à vie", amountEur: 89, checkoutMode: "payment", quotaPerPeriod: null },
 };
 

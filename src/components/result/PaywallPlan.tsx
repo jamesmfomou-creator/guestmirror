@@ -191,7 +191,7 @@ export function PaywallPlan({
           <p className="mt-1 text-[12.5px] leading-relaxed text-muted-2">
             Pour les conciergeries : plusieurs logements, Airbnb et Booking.com, rapports PDF. {PRO_PLAN.note}.
           </p>
-          <ProComingSoon className="mt-3 py-2.5 text-[14px]" />
+          <ProComingSoon className="mt-3 py-2.5 text-[14px]" source="paywall" />
         </div>
       </div>
     </div>

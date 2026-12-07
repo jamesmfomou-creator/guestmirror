@@ -86,12 +86,17 @@ function clauseBoundaryCandidates(title: string): string[] {
  * caller drops the title rather than ever showing a mangled one).
  */
 export function sanitizeAirbnbTitle(rawTitle: string): string | null {
+  return sanitizeTitle(rawTitle, AIRBNB_TITLE_MAX_LENGTH);
+}
+
+/** sanitizeAirbnbTitle with another platform's limit (lib/platformCriteria.ts). */
+export function sanitizeTitle(rawTitle: string, maxLength: number): string | null {
   const normalized = rawTitle.trim().replace(/\s+/g, " ");
   if (titleCharCount(normalized) === 0) return null;
-  if (titleCharCount(normalized) <= AIRBNB_TITLE_MAX_LENGTH) return normalized;
+  if (titleCharCount(normalized) <= maxLength) return normalized;
 
   const fittingClauses = clauseBoundaryCandidates(normalized)
-    .filter((c) => titleCharCount(c) <= AIRBNB_TITLE_MAX_LENGTH)
+    .filter((c) => titleCharCount(c) <= maxLength)
     .sort((a, b) => titleCharCount(b) - titleCharCount(a));
   if (fittingClauses.length > 0) return fittingClauses[0];
 
@@ -99,7 +104,7 @@ export function sanitizeAirbnbTitle(rawTitle: string): string | null {
   while (words.length > 1) {
     words = words.slice(0, -1);
     const candidate = stripTrailingStopwords(words.join(" "));
-    if (titleCharCount(candidate) > 0 && titleCharCount(candidate) <= AIRBNB_TITLE_MAX_LENGTH) {
+    if (titleCharCount(candidate) > 0 && titleCharCount(candidate) <= maxLength) {
       return candidate;
     }
   }
@@ -115,11 +120,16 @@ export function sanitizeAirbnbTitle(rawTitle: string): string | null {
  * but a string).
  */
 export function sanitizeAirbnbTitles(rawTitles: unknown[]): string[] {
+  return sanitizeTitles(rawTitles, AIRBNB_TITLE_MAX_LENGTH);
+}
+
+/** sanitizeAirbnbTitles with another platform's limit. */
+export function sanitizeTitles(rawTitles: unknown[], maxLength: number): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const raw of rawTitles) {
     if (typeof raw !== "string") continue;
-    const clean = sanitizeAirbnbTitle(raw);
+    const clean = sanitizeTitle(raw, maxLength);
     if (clean && !seen.has(clean)) {
       seen.add(clean);
       result.push(clean);
