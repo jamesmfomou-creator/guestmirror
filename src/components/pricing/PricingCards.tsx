@@ -1,28 +1,31 @@
 import { ReactNode } from "react";
-import { CONCIERGERIE_PLAN, LIFETIME_PLAN, ONE_TIME_PLAN } from "@/lib/pricing";
+import { LIFETIME_PLAN, ONE_TIME_PLAN, PRO_PLAN } from "@/lib/pricing";
 import type { OfferId } from "@/lib/plans";
 import { PricingCard } from "./PricingCard";
 
 /**
  * The three offers (pricing v2), shared by the landing page, /pricing and the
  * paywall. Mobile-first: stacked, then side by side from the md breakpoint.
- * `highlight` is the visually emphasised card: Conciergerie on marketing
+ * `highlight` is the visually emphasised card: the middle one on marketing
  * pages, the single analysis on the paywall (one listing, one report).
+ * Since 2026-12 the middle card is GuestMirror Pro (private beta, access
+ * request, no price) instead of the Conciergerie subscription.
  */
 export function PricingCards({
   oneTimeAction,
-  conciergerieAction,
+  proAction,
   lifetimeAction,
-  highlight = "conciergerie",
+  highlight = "pro",
   showConciergeBanner,
   lifetimePromo,
   oneTimeFeatures,
   oneTimeNote,
 }: {
   oneTimeAction: ReactNode;
-  conciergerieAction: ReactNode;
+  /** Opens the Pro access request (ProAccessButton) -- never a checkout. */
+  proAction: ReactNode;
   lifetimeAction: ReactNode;
-  highlight?: OfferId;
+  highlight?: OfferId | "pro";
   showConciergeBanner?: boolean;
   /** Marketing campaign treatment of "Accès à vie" (components/promo). */
   lifetimePromo?: { badge: string; content: ReactNode };
@@ -40,12 +43,14 @@ export function PricingCards({
     <div>
       {showConciergeBanner && (
         <p className="mx-auto mb-5 max-w-md rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-hover">
-          Tu gères plusieurs logements ? L&apos;offre Conciergerie est généralement plus adaptée.
+          Tu gères plusieurs logements ? GuestMirror Pro, en bêta privée, est conçu pour les conciergeries.
         </p>
       )}
       <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 md:grid-cols-3">
         <PricingCard plan={oneTimePlan} highlighted={highlight === "one_time"} action={oneTimeAction} />
-        <PricingCard plan={CONCIERGERIE_PLAN} highlighted={highlight === "conciergerie"} action={conciergerieAction} />
+        <div id="pro" className="scroll-mt-28 md:h-full">
+          <PricingCard plan={PRO_PLAN} highlighted={highlight === "pro"} action={proAction} />
+        </div>
         <div id="acces-a-vie" className="scroll-mt-28 md:h-full">
           <PricingCard
             plan={lifetimePromo ? { ...LIFETIME_PLAN, badge: lifetimePromo.badge } : LIFETIME_PLAN}

@@ -34,6 +34,7 @@ import { IncompleteResultNotice } from "@/components/result/IncompleteResultNoti
 import { isIncompleteResult } from "@/lib/resultShape";
 import { getPaywallVariantServer } from "@/lib/paywallExperiment-server";
 import { buildPaywallPreview } from "@/lib/paywallPreview";
+import { buildPaywallPlan } from "@/lib/paywallPlan";
 import { displayListingTitle, goalExplanation, personalizeResult } from "@/lib/goalPersonalization";
 import { ListingContext } from "@/components/result/ListingContext";
 import { FreeInsight } from "@/components/result/FreeInsight";
@@ -112,6 +113,11 @@ export default async function ResultPage({
   const paywallVariant = await getPaywallVariantServer();
   const paywallPreview =
     paywallVariant === "v2" && !unlocked && !incomplete ? buildPaywallPreview(analysis.result) : null;
+  // Paywall "v2_plan" (owner's 7-day experiment, lib/experimentFreeze.ts):
+  // the personalised paywall shown at once. Counts, fixed sentences and
+  // weakness names only (lib/paywallPlan.ts) -- built for a locked page only.
+  const paywallPlan =
+    paywallVariant === "v2_plan" && !unlocked && !incomplete ? buildPaywallPlan(analysis.result, images.length) : null;
   const emailsReportLink = EMAIL_CONFIGURED && Boolean(analysis.email);
   // One-time "10 analyses" pack: offered with Conciergerie only, and only
   // when its one-time Stripe price is configured for this environment.
@@ -278,6 +284,9 @@ export default async function ResultPage({
               <AnalyticsBeacon event="listing_preview_unavailable" props={{ analysisId: id, reason: "nothing_to_compare" }} />
             )
           )}
+          {/* v2_plan: the paywall below already says what the report holds and
+              is visible at once -- no plan card, no "Débloquer" step. */}
+          {!paywallPlan && (
           <ImprovementPlanCard
             analysisId={id}
             insightShown={freeReveal.insight !== null}
@@ -288,6 +297,7 @@ export default async function ResultPage({
             // optimisée" when it is shown; this one only without a preview.
             showOffersButton={!creditUsable && !makeover}
           />
+          )}
           {!creditUsable && (
             <Paywall
               analysisId={id}
@@ -296,12 +306,15 @@ export default async function ResultPage({
               inputMethod={resultInputMethod}
               userType={analysis.user_type}
               propertyCountRange={analysis.property_count_range}
-              addonAvailable={addonAvailable}
               singleCopy
               hidePreviewContents
-              revealOnRequest
+              revealOnRequest={!paywallPlan}
               oneTimeFeatures={oneTimeOfferLines}
-              {...(paywallPreview ? { preview: paywallPreview, emailsReportLink } : {})}
+              {...(paywallPlan
+                ? { plan: paywallPlan, emailsReportLink }
+                : paywallPreview
+                  ? { preview: paywallPreview, emailsReportLink }
+                  : {})}
             />
           )}
           <p className="mx-auto mt-10 max-w-xl text-center text-xs leading-relaxed text-muted-2">

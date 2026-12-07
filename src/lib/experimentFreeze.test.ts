@@ -12,26 +12,30 @@ function withCookies(cookie: string) {
   (globalThis as unknown as { document: { cookie: string } }).document = { cookie };
 }
 
-describe("fixed experiment configuration (week of 23 Nov 2026)", () => {
+describe("fixed experiment configuration (paywall plan, Dec 2026)", () => {
   afterEach(() => {
     delete (globalThis as unknown as { document?: unknown }).document;
   });
 
   it("is active with the owner's combination", () => {
-    expect(EXPERIMENT_FREEZE).toMatchObject({ active: true, ab: "B", paywall: "control", loader: "immersive", onboarding: "background" });
+    // Owner's 7-day experiment: only the paywall changes (v2_plan), every other value as during the week of 23 Nov.
+    expect(EXPERIMENT_FREEZE).toMatchObject({ active: true, id: "paywall_plan_2026_12", ab: "B", paywall: "v2_plan", loader: "immersive", onboarding: "background" });
   });
 
   it("every reader returns the fixed variant, whatever an old cookie says", () => {
-    withCookies("gm_ab=A; gm_pw=v2; gm_ld=control; gm_ob=control");
+    withCookies("gm_ab=A; gm_pw=control; gm_ld=control; gm_ob=control");
     expect(getAbVariant()).toBe("B");
-    expect(getPaywallVariant()).toBe("control");
+    // A returning visitor persisted on the old paywall ("control" since 23 Nov, or "v2") gets v2_plan.
+    expect(getPaywallVariant()).toBe("v2_plan");
+    withCookies("gm_pw=v2");
+    expect(getPaywallVariant()).toBe("v2_plan");
     expect(getLoaderVariant()).toBe("immersive");
     expect(getOnboardingVariant()).toBe("background");
   });
 
   it("server render (no document) gives the same answers: no hydration flip", () => {
     expect(getAbVariant()).toBe("B");
-    expect(getPaywallVariant()).toBe("control");
+    expect(getPaywallVariant()).toBe("v2_plan");
     expect(getLoaderVariant()).toBe("immersive");
     expect(getOnboardingVariant()).toBe("background");
   });
@@ -54,22 +58,22 @@ describe("proxy writes the fixed combination", () => {
   it("new visitor: the four cookies are the fixed combination, never a draw", () => {
     vi.spyOn(Math, "random").mockReturnValue(0); // a draw would pick B / v2 / immersive / background
     for (let i = 0; i < 3; i++) {
-      expect(cookieMap(proxy(req({})))).toEqual({ gm_ab: "B", gm_pw: "control", gm_ld: "immersive", gm_ob: "background" });
+      expect(cookieMap(proxy(req({})))).toEqual({ gm_ab: "B", gm_pw: "v2_plan", gm_ld: "immersive", gm_ob: "background" });
     }
     vi.restoreAllMocks();
   });
 
   it("returning visitor with other variants is switched to the fixed combination", () => {
-    expect(cookieMap(proxy(req({ gm_ab: "A", gm_pw: "v2", gm_ld: "control", gm_ob: "control" })))).toEqual({
+    expect(cookieMap(proxy(req({ gm_ab: "A", gm_pw: "control", gm_ld: "control", gm_ob: "control" })))).toEqual({
       gm_ab: "B",
-      gm_pw: "control",
+      gm_pw: "v2_plan",
       gm_ld: "immersive",
       gm_ob: "background",
     });
   });
 
   it("visitor already on the fixed combination: nothing rewritten", () => {
-    expect(cookieMap(proxy(req({ gm_ab: "B", gm_pw: "control", gm_ld: "immersive", gm_ob: "background" })))).toEqual({});
+    expect(cookieMap(proxy(req({ gm_ab: "B", gm_pw: "v2_plan", gm_ld: "immersive", gm_ob: "background" })))).toEqual({});
   });
 
   it("QA override ?ob=background is kept", () => {
@@ -85,7 +89,7 @@ describe("dashboard comparison", () => {
     anonymous_id: v,
     analysis_id: extra.analysis_id ?? null,
     created_at: "2026-11-24T10:00:00Z",
-    metadata: { experiment_config: "fixed_2026_11_23", ...(extra.meta ?? {}) },
+    metadata: { experiment_config: EXPERIMENT_FREEZE.id, ...(extra.meta ?? {}) },
   });
 
   it("computes the 12 indicators with explicit denominators, sales counted once", () => {
@@ -121,14 +125,16 @@ describe("dashboard comparison", () => {
     expect(w.taggedShare.rate).toBe(1);
   });
 
-  it("windows: the fixed week vs the 7 days before; empty before the start", () => {
-    const before = comparisonWindows(Date.parse("2026-11-22T12:00:00Z"));
+  it("windows: the fixed period vs the 7 days before; empty before the start", () => {
+    const start = Date.parse(EXPERIMENT_FREEZE.startsAt);
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const DAY = 24 * 3600 * 1000;
+    const before = comparisonWindows(start - 3600_000);
     expect(before.started).toBe(false);
-    expect(before.previous.from).toBe("2026-11-15T23:00:00.000Z");
-    expect(before.previous.to).toBe("2026-11-22T23:00:00.000Z");
-    const during = comparisonWindows(Date.parse("2026-11-25T12:00:00Z"));
+    expect(before.previous).toEqual({ from: iso(start - 7 * DAY), to: iso(start) });
+    const during = comparisonWindows(start + 2 * DAY);
     expect(during.started).toBe(true);
-    expect(during.current).toEqual({ from: "2026-11-22T23:00:00.000Z", to: "2026-11-25T12:00:00.000Z" });
-    expect(comparisonWindows(Date.parse("2026-12-15T00:00:00Z")).current.to).toBe("2026-11-29T23:00:00.000Z");
+    expect(during.current).toEqual({ from: iso(start), to: iso(start + 2 * DAY) });
+    expect(comparisonWindows(start + 30 * DAY).current.to).toBe(iso(start + 7 * DAY));
   });
 });

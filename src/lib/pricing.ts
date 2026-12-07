@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { OFFERS, formatEur, type OfferId } from "@/lib/plans";
 
 export interface PlanContent {
-  id: OfferId;
+  /** "pro": GuestMirror Pro, a private-beta access request -- never a checkout. */
+  id: OfferId | "pro";
   name: string;
   description: string;
   priceLabel: string;
@@ -42,6 +43,10 @@ export const ONE_TIME_PLAN: PlanContent = {
   note: "Paiement unique · Sans abonnement",
 };
 
+// Former public card of the Conciergerie subscription (34,90 €/mois). No longer
+// shown on any page since GuestMirror Pro replaced it (2026-12); kept for
+// reference. Existing subscribers are untouched: their rights, renewals,
+// Stripe prices, /espace and the report-page credit panel work as before.
 export const CONCIERGERIE_PLAN: PlanContent = {
   id: "conciergerie",
   name: OFFERS.conciergerie.name,
@@ -59,15 +64,43 @@ export const CONCIERGERIE_PLAN: PlanContent = {
   note: "Renouvelées chaque mois, non cumulables • Résiliable à tout moment",
 };
 
+// GuestMirror Pro (private beta, 2026-12): replaces the Conciergerie card.
+// No price is shown and no payment starts: the button opens an access
+// request (components/pricing/ProAccessDialog.tsx). Only features that exist
+// in the private beta (branch b2b-v1, validated on staging and with a first
+// conciergerie): several properties in one dashboard, Airbnb + Booking.com
+// (Booking.com by import), grouped analyses, prioritised recommendations, PDF
+// reports. Never a PMS connector (not built).
+export const PRO_PLAN: PlanContent = {
+  id: "pro",
+  name: "GuestMirror Pro",
+  description: "La solution d'optimisation Airbnb & Booking conçue pour les conciergeries.",
+  priceLabel: "Sur invitation",
+  keyLine: "Bêta privée",
+  features: [
+    "Plusieurs logements dans un tableau de bord",
+    "Annonces Airbnb et Booking.com",
+    "Analyses groupées de ton portefeuille",
+    "Recommandations classées par priorité",
+    "Rapports PDF professionnels",
+  ],
+  badge: "Bêta privée — Pour les professionnels",
+  note: "Accès réservé aux professionnels sur invitation.",
+};
+
+// Lifetime vs Pro (2026-12): lifetime is the individual offer (one host, their
+// own listings), Pro the professional one. Same rights as before -- unlimited
+// unlocks for the buyer's email, no subscription -- only the wording changed;
+// keyLine kept as sold.
 export const LIFETIME_PLAN: PlanContent = {
   id: "lifetime",
   name: OFFERS.lifetime.name,
-  description: "Analyse tes annonces sans abonnement.",
+  description: "Pour analyser régulièrement tes propres annonces, sans abonnement.",
   priceLabel: formatEur(OFFERS.lifetime.amountEur),
   period: "une seule fois",
   keyLine: "Analyses illimitées",
-  features: ["Accès à vie", "Diagnostics détaillés illimités", "Recommandations personnalisées", "Aucun renouvellement automatique"],
+  features: ["Analyse individuelle de tes annonces", "Diagnostics et recommandations personnalisés", "Paiement unique", "Aucun abonnement"],
   note: "Paiement unique • Aucun abonnement",
 };
 
-export const PLANS: PlanContent[] = [ONE_TIME_PLAN, CONCIERGERIE_PLAN, LIFETIME_PLAN];
+export const PLANS: PlanContent[] = [ONE_TIME_PLAN, PRO_PLAN, LIFETIME_PLAN];

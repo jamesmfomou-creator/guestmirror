@@ -63,6 +63,7 @@ async function trackServerEvent(params: {
   // event -- an analysis can be created in one browser and paid from
   // another, each with its own assignment.
   let paywallVariant: unknown = priorMetadata?.paywall_variant ?? null;
+  let checkoutMetadata: Record<string, unknown> | null = null;
   if (params.analysisId) {
     const { data: checkoutEvent } = await supabase
       .from("analytics_events")
@@ -72,7 +73,7 @@ async function trackServerEvent(params: {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    const checkoutMetadata = (checkoutEvent?.metadata as Record<string, unknown> | null) ?? null;
+    checkoutMetadata = (checkoutEvent?.metadata as Record<string, unknown> | null) ?? null;
     paywallVariant = checkoutMetadata?.paywall_variant ?? paywallVariant;
   }
 
@@ -94,6 +95,14 @@ async function trackServerEvent(params: {
       // (e.g. aha_moment_viewed / free_result_viewed on first page view).
       ab_variant: priorMetadata?.ab_variant ?? null,
       paywall_variant: paywallVariant,
+      // The configuration and presentation on screen when checkout started
+      // (paywall plan experiment, 2026-12): read from that checkout_started,
+      // never guessed. null when the payment has no checkout of its own
+      // (subscription renewals) or predates these fields.
+      experiment_config: checkoutMetadata?.experiment_config ?? null,
+      offer_card_version: checkoutMetadata?.offer_card_version ?? null,
+      presentation: checkoutMetadata?.presentation ?? null,
+      checkout_ab_variant: checkoutMetadata?.ab_variant ?? null,
       // Same idea for airbnb_url vs screenshot vs mixed (see
       // AnalyzeWizard's inputMethod()) -- lets /admin/analytics compare
       // payment_completed by method without a second lookup.

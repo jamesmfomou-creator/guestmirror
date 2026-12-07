@@ -263,6 +263,21 @@ describe("safety", () => {
     expect(await handle(event("invoice.paid", invoice({ sub: "sub_legacy", start: 1, end: 2, price: LIVE.legacyPlus, reason: "subscription_create" })))).toBe("legacy_plus_first_invoice");
   });
 
+  it("a renewal is tracked once even when invoice.paid and invoice.payment_succeeded arrive together", async () => {
+    // Production 29 Nov / 1 Dec 2026: the twin events arrive in the same
+    // second, so a read-then-insert dedupe cannot stop the second row. The
+    // track port below does NOT dedupe, like two concurrent deliveries.
+    const raw: string[] = [];
+    const racy = { ...deps, track: async (p: { eventName: string }) => void raw.push(p.eventName) };
+    const inv = invoice({ sub: "sub_twin", start: 1, end: 2, price: LIVE.legacyPlus });
+    await Promise.all([
+      m.handlers.handleStripeEvent(event("invoice.paid", inv), racy),
+      m.handlers.handleStripeEvent(event("invoice.payment_succeeded", inv), racy),
+    ]);
+    expect(raw.filter((n) => n === "payment_completed")).toHaveLength(1);
+    expect(raw.filter((n) => n === "subscription_renewed")).toHaveLength(1);
+  });
+
   it("reads the older invoice shape too (subscription and price at the top level)", async () => {
     const old = { id: "in_old", lines: { data: [{ price: { id: LIVE.conciergerie }, period: { start: 10, end: 20 } }] }, subscription: "sub_old" };
     expect(m.handlers.invoiceSubscriptionId(old as never)).toBe("sub_old");

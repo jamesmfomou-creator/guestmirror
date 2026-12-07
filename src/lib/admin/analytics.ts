@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { dedupePaymentRows, isRenewalPayment } from "@/lib/admin/paymentRows";
 import { SUPABASE_CONFIGURED } from "@/lib/env";
 import { Goal } from "@/lib/types";
 import {
@@ -296,6 +297,8 @@ export interface UserProfileStats {
 }
 
 export interface AnalyticsDashboard {
+  /** Subscription renewals in the period: in `revenue`, never in the funnel or an experiment arm. */
+  renewals: { count: number; revenue: number };
   configured: boolean;
   period: Period;
   since: string;
@@ -497,6 +500,7 @@ export async function getAnalyticsDashboard(period: Period): Promise<AnalyticsDa
     period,
     since: periodSince(period).toISOString(),
     uniqueVisitors: 0,
+    renewals: { count: 0, revenue: 0 },
     funnel: FUNNEL_STEPS.map((s) => ({ ...s, count: 0, rateFromPrevious: null })),
     globalConversionRate: null,
     revenue: 0,
@@ -623,7 +627,8 @@ export async function getAnalyticsDashboard(period: Period): Promise<AnalyticsDa
   // a phantom visitor, a "server" traffic source or a funnel step -- every
   // aggregate below keeps exactly the meaning it had before those rows
   // existed.
-  const fetchedRows = events as EventRow[];
+  // Duplicated webhook rows (lib/admin/paymentRows.ts) count once everywhere.
+  const fetchedRows = dedupePaymentRows(events as EventRow[]);
   const serverRows = fetchedRows.filter((r) => r.event_name.startsWith("analysis_server_"));
   const rows = fetchedRows.filter((r) => !r.event_name.startsWith("analysis_server_"));
   const allAnalyses = analyses as AnalysisRow[];
@@ -634,6 +639,10 @@ export async function getAnalyticsDashboard(period: Period): Promise<AnalyticsDa
   const allVisitors = new Set<string>();
 
   for (const row of rows) {
+    // A subscription renewal is revenue, not a conversion of this period's
+    // visitors: it has no visitor (it used to appear as one "unknown"
+    // visitor) and stays out of the funnel. See paymentRows.ts.
+    if (isRenewalPayment(row)) continue;
     const visitor = distinctVisitor(row);
     allVisitors.add(visitor);
     const set = visitorsByStep.get(row.event_name);
@@ -659,6 +668,11 @@ export async function getAnalyticsDashboard(period: Period): Promise<AnalyticsDa
   // ---- Revenue (payment_completed + subscription_started, see isPaymentEvent) ----
   const paymentRows = rows.filter((r) => isPaymentEvent(r.event_name));
   const revenue = paymentRows.reduce((sum, r) => sum + paymentEventRevenueEur(r), 0);
+  const renewalRows = paymentRows.filter(isRenewalPayment);
+  const renewals = {
+    count: renewalRows.length,
+    revenue: renewalRows.reduce((sum, r) => sum + paymentEventRevenueEur(r), 0),
+  };
 
   // ---- By source ----
   const sourceMap = new Map<string, SourceRow>();
@@ -1185,6 +1199,7 @@ export async function getAnalyticsDashboard(period: Period): Promise<AnalyticsDa
     period,
     since: since.toISOString(),
     uniqueVisitors: allVisitors.size,
+    renewals,
     funnel,
     globalConversionRate,
     revenue,
