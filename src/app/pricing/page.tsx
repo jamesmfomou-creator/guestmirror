@@ -23,7 +23,7 @@ export default function PricingPage() {
       <div className="mt-10">
         <PricingTiers
           oneTimeAction={
-            <CtaTrackedButton href="/analyze" size="lg" className="btn-sheen w-full rounded-2xl!" ctaLocation="pricing_page_one_time">
+            <CtaTrackedButton href="/analyze" size="lg" className="btn-sheen w-full! rounded-2xl!" ctaLocation="pricing_page_one_time">
               Analyser mon annonce
             </CtaTrackedButton>
           }
@@ -33,7 +33,7 @@ export default function PricingPage() {
             </ProAccessButton>
           }
           lifetimeAction={
-            <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="w-full rounded-2xl! text-[15px]" ctaLocation="pricing_page_lifetime">
+            <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="w-full! rounded-2xl! text-[15px]" ctaLocation="pricing_page_lifetime">
               Obtenir l&apos;accès à vie
             </CtaTrackedButton>
           }

@@ -71,7 +71,7 @@ export function PricingTiers({
           id={t.key === "pro" ? "pro" : t.key === "lifetime" ? "acces-a-vie" : undefined}
           className={cn(
             "flex scroll-mt-28 flex-col rounded-[22px] border bg-card p-6 text-center",
-            t.featured ? "border-2 border-accent shadow-[0_24px_50px_-28px_rgba(217,103,63,0.5)]" : "border-border"
+            t.featured ? "border-2! border-accent! shadow-[0_24px_50px_-28px_rgba(217,103,63,0.5)]" : "border-border"
           )}
         >
           <p className={cn("text-[15px]", t.featured ? "font-medium text-accent-hover" : "text-muted")}>{t.audience}</p>
