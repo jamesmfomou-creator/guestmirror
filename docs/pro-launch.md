@@ -7,7 +7,7 @@ production sans le feu vert du propriétaire.
 
 1. **Sauvegarde Supabase production** (voir `docs/b2b-migration-plan.md`, étape « backup »).
 2. **Migrations production, dans l'ordre** : `0016_b2b_portfolio`, `0017_b2b_reliability`,
-   `0018_b2b_claim_any`, `0019_b2b_beta_hardening`, `0020_ai_budget`, `0021_b2b_owner_guards`.
+   `0018_b2b_background`, `0019_b2b_beta_hardening`, `0020_ai_budget`, `0021_b2b_owner_guards`.
    Toutes additives ; rollback de chacune en tête de fichier. Les appliquer **avant** le déploiement
    (sinon la tâche planifiée `/api/cron/b2b-worker` appellerait des fonctions absentes).
 3. **Variables Vercel (production)** :
