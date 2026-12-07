@@ -29,8 +29,7 @@ export default async function ProPage({ searchParams }: { searchParams: Promise<
   const identity = await currentIdentity();
   const loggedIn = identity !== null && identity.scopeCheckoutSessionId === null;
   if (loggedIn) {
-    const grants = await listGrantsByEmail(identity.email);
-    if (grants.some((g) => isConciergerieGrantUsable(g, Date.now()))) redirect("/espace/logements");
+    if (await hasUsableProGrant(identity.email)) redirect("/espace/logements");
   }
 
   return (
@@ -104,4 +103,10 @@ export default async function ProPage({ searchParams }: { searchParams: Promise<
       </div>
     </div>
   );
+}
+
+async function hasUsableProGrant(email: string): Promise<boolean> {
+  const grants = await listGrantsByEmail(email);
+  const now = Date.now();
+  return grants.some((g) => isConciergerieGrantUsable(g, now));
 }
