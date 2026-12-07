@@ -128,6 +128,14 @@ export async function POST(req: NextRequest) {
             ...common,
             mode: "payment",
             payment_intent_data: { metadata },
+            // Consumer digital content: immediate supply and loss of the 14-day
+            // withdrawal right (C. conso. L221-28 13°), stated next to the pay button.
+            custom_text: {
+              submit: {
+                message:
+                  "En payant, tu demandes l'accès immédiat à ton rapport et tu reconnais perdre ton droit de rétractation de 14 jours dès sa mise à disposition (CGU : guestmirror.fr/terms).",
+              },
+            },
             ...(offer === "lifetime" ? { customer_creation: "always" as const } : {}),
           });
     return json({ url: session.url });

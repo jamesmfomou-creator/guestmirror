@@ -6,8 +6,21 @@ import { CONCIERGERIE_QUOTA, OFFERS, formatEur } from "@/lib/plans";
 // claimed a fresh update on every visit). Update it with every change.
 const LAST_UPDATED = "7 décembre 2026";
 
+// Legal notice (owner's details, given 2026-12-07; public INSEE record).
+const PUBLISHER = {
+  name: "James Mfomou",
+  status: "Entrepreneur individuel",
+  siret: "923 994 107 00012",
+  address: "4 rue Albert Schweitzer, 94240 L'Haÿ-les-Roses, France",
+  email: "james.mfomou@gmail.com",
+  vat: "TVA non applicable, art. 293 B du CGI",
+};
+// Consumer mediator (mandatory for sales to consumers): set once the owner has
+// joined an approved mediator. null = the "Médiation" section says how to reach us only.
+const MEDIATOR: { name: string; url: string } | null = null;
+
 export const metadata: Metadata = {
-  title: "Conditions d'utilisation",
+  title: "Conditions d'utilisation et mentions légales",
 };
 
 export default function TermsPage() {
@@ -17,6 +30,26 @@ export default function TermsPage() {
       <p className="mt-2 text-sm text-muted-2">Dernière mise à jour : {LAST_UPDATED}</p>
 
       <div className="mt-10 space-y-6 text-[15px] leading-relaxed text-foreground">
+        <section id="mentions-legales">
+          <h2 className="text-lg font-semibold">Mentions légales</h2>
+          <ul className="mt-2 space-y-1 text-muted">
+            <li>
+              Éditeur et vendeur : {PUBLISHER.name}, {PUBLISHER.status.toLowerCase()}, SIRET {PUBLISHER.siret}
+            </li>
+            <li>Adresse : {PUBLISHER.address}</li>
+            <li>
+              Contact :{" "}
+              <a href={`mailto:${PUBLISHER.email}`} className="underline underline-offset-2">
+                {PUBLISHER.email}
+              </a>
+            </li>
+            <li>{PUBLISHER.vat}. Les prix indiqués sont des prix finaux, sans TVA à ajouter.</li>
+            <li>Directeur de la publication : {PUBLISHER.name}</li>
+            <li>Hébergement : Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis</li>
+            <li>Paiements : Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Dublin 2, Irlande</li>
+          </ul>
+        </section>
+
         <section>
           <h2 className="text-lg font-semibold">Nature du service</h2>
           <p className="mt-2 text-muted">
@@ -130,6 +163,32 @@ export default function TermsPage() {
         </section>
 
         <section>
+          <h2 className="text-lg font-semibold">Droit de rétractation</h2>
+          <p className="mt-2 text-muted">
+            Les rapports {BRAND_NAME} sont des contenus numériques fournis immédiatement après le
+            paiement. En validant ton paiement, tu demandes leur fourniture immédiate et tu reconnais
+            perdre ton droit de rétractation de 14 jours dès que le rapport est mis à ta disposition
+            (article L221-28 13° du Code de la consommation). Pour l&apos;abonnement{" "}
+            {OFFERS.conciergerie.name}, réservé aux professionnels, le droit de rétractation des
+            consommateurs ne s&apos;applique pas ; l&apos;abonnement reste résiliable à tout moment.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-semibold">Réclamations et médiation</h2>
+          <p className="mt-2 text-muted">
+            Pour toute réclamation, écris-nous à{" "}
+            <a href={`mailto:${PUBLISHER.email}`} className="underline underline-offset-2">
+              {PUBLISHER.email}
+            </a>
+            : nous répondons sous 7 jours ouvrés.
+            {MEDIATOR
+              ? ` Si le désaccord persiste, tu peux recourir gratuitement au médiateur de la consommation : ${MEDIATOR.name} (${MEDIATOR.url}).`
+              : ""}
+          </p>
+        </section>
+
+        <section>
           <h2 className="text-lg font-semibold">Usage raisonnable</h2>
           <p className="mt-2 text-muted">
             Pour protéger le service contre les abus, une limite automatique s&apos;applique à tous
@@ -152,8 +211,11 @@ export default function TermsPage() {
         <section>
           <h2 className="text-lg font-semibold">Contact</h2>
           <p className="mt-2 text-muted">
-            Pour toute question relative à ces conditions, contacte-nous à l&apos;adresse indiquée
-            sur le site.
+            Pour toute question relative à ces conditions :{" "}
+            <a href={`mailto:${PUBLISHER.email}`} className="underline underline-offset-2">
+              {PUBLISHER.email}
+            </a>
+            .
           </p>
         </section>
       </div>
