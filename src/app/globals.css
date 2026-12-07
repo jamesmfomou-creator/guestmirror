@@ -376,3 +376,60 @@ a:focus-visible .gm-ticker {
   font-size: 13.5px;
   line-height: 1.55;
 }
+
+/* GuestMirror Pro PDF export (components/result/ProPdfExport.tsx): the browser's
+   print-to-PDF, A4, same rules as the Brive Connect exports (no navigation, no
+   buttons, internal blocks out, no card cut across two pages, a section title
+   never alone at the bottom of a page). */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 10mm 14mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  header,
+  footer,
+  nav,
+  button,
+  nextjs-portal,
+  [data-print-hide],
+  [data-portfolio-back],
+  [data-pro-checks],
+  [data-pro-update] {
+    display: none !important;
+  }
+  .pdf-cover {
+    display: flex !important;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 255mm;
+    padding: 0 14mm;
+    break-after: page;
+    page-break-after: always;
+    background: linear-gradient(160deg, #fff7f1 0%, #ffffff 55%);
+  }
+  .card,
+  [class*="rounded-"],
+  li {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .gm-reveal,
+  .animate-fade-up {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

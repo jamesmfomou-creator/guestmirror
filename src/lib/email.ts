@@ -164,11 +164,12 @@ export async function sendUnlockEmail(params: {
  */
 export async function sendSpaceReadyEmail(params: { to: string; offer: "lifetime" | "conciergerie" }): Promise<void> {
   if (!EMAIL_CONFIGURED) return;
-  const url = `${SITE_URL}/espace`;
+  // GuestMirror Pro (the Conciergerie grant) lands on the professional space.
+  const url = params.offer === "lifetime" ? `${SITE_URL}/espace` : `${SITE_URL}/espace/logements`;
   const offer =
     params.offer === "lifetime"
       ? "<strong>Accès à vie</strong> : tes analyses sont illimitées, chaque rapport de ton adresse s'affiche en entier."
-      : "<strong>Conciergerie</strong> : 20 analyses complètes par mois d'abonnement.";
+      : "<strong>GuestMirror Pro</strong> : 20 analyses par mois (renouvelées à chaque échéance, non cumulables), tes logements, les analyses groupées et l'export PDF. Sans engagement : tu résilies quand tu veux depuis Mon espace.";
   await sendEmail({
     to: params.to,
     subject: `Ton espace ${BRAND_NAME} est prêt`,
@@ -179,7 +180,7 @@ export async function sendSpaceReadyEmail(params: { to: string; offer: "lifetime
         <p>Dans ton espace, tu retrouves toutes tes analyses, ton offre, et tu lances de nouvelles analyses avec tes droits.</p>
         <p style="margin: 24px 0;">
           <a href="${url}" style="background: #d9673f; color: #fff; padding: 12px 24px; border-radius: 999px; text-decoration: none; font-weight: 600; display: inline-block;">
-            Accéder à mon espace
+            ${params.offer === "lifetime" ? "Accéder à mon espace" : "Ouvrir mon espace professionnel"}
           </a>
         </p>
         <p><strong>Pour te connecter :</strong> saisis cette adresse (${params.to}) sur ${url}, puis le code à 6 chiffres que tu reçois par e-mail. Aucun mot de passe à créer. Utilise aussi cette adresse pour tes nouvelles analyses.</p>
@@ -192,3 +193,22 @@ export async function sendSpaceReadyEmail(params: { to: string; offer: "lifetime
 
 /** B2B notifications (lib/b2b/notify.ts) reuse the same sender. */
 export { sendEmail as sendTransactionalEmail };
+
+/** B2B AI budget alert (lib/b2b/budgetAlert.ts), to the owner only (B2B_ALERT_EMAIL). */
+export async function sendBudgetAlertEmail(p: { to: string; threshold: number; spentUsd: number; capUsd: number; since: Date }): Promise<void> {
+  const full = p.threshold >= 1;
+  await sendEmail({
+    to: p.to,
+    subject: full ? "GuestMirror Pro — budget IA atteint, analyses suspendues" : `GuestMirror Pro — ${Math.round(p.threshold * 100)} % du budget IA utilisé`,
+    html: `
+      <div style="font-family: -apple-system, sans-serif; max-width: 520px; margin: 0 auto; color: #1c1a17;">
+        <p><strong>${p.spentUsd.toFixed(2)} $</strong> utilisés sur <strong>${p.capUsd} $</strong> (budget IA B2B depuis le ${p.since.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}).</p>
+        <p>${
+          full
+            ? "Les nouvelles analyses Pro sont suspendues : elles s'arrêtent sans consommer de crédit et les clients peuvent relancer plus tard. Les analyses B2C ne sont pas concernées."
+            : "Pense à relever AI_BUDGET_USD (Vercel, puis redéploiement) si l'activité continue à ce rythme. Les analyses B2C ne sont pas concernées."
+        }</p>
+      </div>
+    `,
+  });
+}

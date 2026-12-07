@@ -82,7 +82,7 @@ export function CreditsPanel({ plan }: { plan: PlanView }) {
       )}
       {plan.blockedReason === "period_ended" && (
         <p className="mt-4 rounded-2xl bg-[#fbeee0] px-4 py-3 text-[13.5px] text-[#94531a]">
-          Ton abonnement Conciergerie n&apos;est plus actif{plan.extra > 0 ? " : seules tes analyses supplémentaires restent utilisables" : ""}.
+          Ton abonnement GuestMirror Pro n&apos;est plus actif{plan.extra > 0 ? " : seules tes analyses supplémentaires restent utilisables" : ""}.
         </p>
       )}
       {plan.blockedReason === "quota_exhausted" && plan.extra === 0 && (

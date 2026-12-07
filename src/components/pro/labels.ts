@@ -48,7 +48,7 @@ export function reasonLabel(code: string | null | undefined, platformLabel?: str
     case "image_download_failed":
       return "L'annonce n'a pas pu être lue automatiquement : ajoute ses photos (import manuel).";
     case "no_access":
-      return "Ton offre Conciergerie n'est plus active : aucune analyse n'a été lancée.";
+      return "Ton abonnement GuestMirror Pro n'est plus actif : aucune analyse n'a été lancée.";
     case "property_removed":
       return "Logement retiré de ton espace.";
     case "ai_budget_exhausted":

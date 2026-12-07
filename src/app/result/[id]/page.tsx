@@ -39,6 +39,7 @@ import { buildPaywallPreview } from "@/lib/paywallPreview";
 import { buildPaywallPlan } from "@/lib/paywallPlan";
 import { displayListingTitle, goalExplanation, personalizeResult } from "@/lib/goalPersonalization";
 import { ListingContext } from "@/components/result/ListingContext";
+import { ProPdfCover, ProPdfExport } from "@/components/result/ProPdfExport";
 import { FreeInsight } from "@/components/result/FreeInsight";
 import { ImprovementPlanCard } from "@/components/result/ImprovementPlanCard";
 import { buildFreeReveal } from "@/lib/freeReveal";
@@ -181,6 +182,18 @@ export default async function ResultPage({
             ← Retour à mes logements
           </Link>
         </p>
+      )}
+      {/* GuestMirror Pro: PDF export of an unlocked report the account owns
+          (the page itself is owner-only for Pro reports, lib/b2b/reportPrivacy). */}
+      {pro && unlocked && !incomplete && (
+        <>
+          <ProPdfCover
+            propertyName={property?.name ?? listingTitle ?? "Votre annonce"}
+            platformLabel={reportPlatform(analysis.result.listing_platform).label}
+            date={new Date(analysis.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}
+          />
+          <ProPdfExport analysisId={id} />
+        </>
       )}
       {unlocked && sp.unlocked === "1" && (
         // Client signal only, once per report and browser (a reopened
@@ -446,7 +459,7 @@ export default async function ResultPage({
         <div className="mx-auto mt-10 max-w-xl text-center text-xs text-muted-2">
           <p className="flex flex-wrap items-center justify-center gap-2">
             <span className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-1 font-medium text-accent-hover">
-              Conciergerie — analyses mensuelles restantes : {access.conciergerie.remaining}/{access.conciergerie.quota}
+              GuestMirror Pro — analyses mensuelles restantes : {access.conciergerie.remaining}/{access.conciergerie.quota}
             </span>
             {access.conciergerie.extraRemaining > 0 && (
               <span className="inline-flex items-center rounded-full border border-border px-2.5 py-1 font-medium text-foreground">

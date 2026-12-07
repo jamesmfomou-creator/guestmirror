@@ -9,6 +9,7 @@ import { getPortfolio } from "@/lib/b2b/portfolio";
 import { SUPABASE_CONFIGURED } from "@/lib/env";
 import { PortfolioDashboard } from "@/components/pro/PortfolioDashboard";
 import { OFFERS, formatEur } from "@/lib/plans";
+import { ActivationPending, ProWelcome } from "@/components/pro/ProWelcome";
 
 // Professional dashboard (B2B v1): the properties of a conciergerie, their
 // last analysis and grouped analyses. Same login as "Mon espace" (emailed
@@ -19,7 +20,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function LogementsPage() {
+export default async function LogementsPage({ searchParams }: { searchParams: Promise<{ pro?: string }> }) {
+  const welcome = (await searchParams).pro === "welcome";
   const identity = await currentIdentity();
   if (!identity || identity.scopeCheckoutSessionId !== null) redirect("/espace");
 
@@ -41,9 +43,15 @@ export default async function LogementsPage() {
         {!SUPABASE_CONFIGURED ? (
           <p className="mx-auto mt-6 max-w-md text-center text-[15px] text-muted">L&apos;espace logements n&apos;est pas disponible sur cet environnement.</p>
         ) : plan ? (
-          <Dashboard email={identity.email} plan={plan} />
+          <>
+            {welcome && <ProWelcome />}
+            <Dashboard email={identity.email} plan={plan} />
+          </>
         ) : offerPlan ? (
           <PrivateBeta />
+        ) : welcome ? (
+          // Back from Stripe before the webhook opened the rights: wait here.
+          <ActivationPending />
         ) : (
           <NotIncluded />
         )}
@@ -69,7 +77,7 @@ function PrivateBeta() {
     <section className="card mx-auto mt-8 max-w-xl p-6 text-center sm:p-8">
       <h2 className="text-lg font-semibold tracking-tight text-foreground">Bientôt dans ton espace</h2>
       <p className="mt-2 text-[15px] leading-relaxed text-muted">
-        L&apos;espace logements et l&apos;analyse groupée sont en bêta privée auprès de quelques conciergeries. Ton offre Conciergerie y aura accès dès son ouverture ; tes analyses habituelles restent disponibles dans Mon espace.
+        L&apos;espace professionnel n&apos;est pas encore ouvert sur cet environnement. Ton abonnement y aura accès dès son ouverture ; tes analyses habituelles restent disponibles dans Mon espace.
       </p>
       <Link
         href="/espace"
@@ -86,14 +94,14 @@ function NotIncluded() {
     <section className="card mx-auto mt-8 max-w-xl p-6 text-center sm:p-8">
       <h2 className="text-lg font-semibold tracking-tight text-foreground">Gère tous tes logements au même endroit</h2>
       <p className="mt-2 text-[15px] leading-relaxed text-muted">
-        L&apos;espace logements et l&apos;analyse groupée sont inclus dans l&apos;offre Conciergerie ({formatEur(OFFERS.conciergerie.amountEur)}/mois,{" "}
-        {OFFERS.conciergerie.quotaPerPeriod} analyses par mois).
+        L&apos;espace logements, les analyses groupées et l&apos;export PDF sont inclus dans GuestMirror Pro ({formatEur(OFFERS.conciergerie.amountEur)}/mois,{" "}
+        {OFFERS.conciergerie.quotaPerPeriod} analyses par mois, sans engagement).
       </p>
       <Link
-        href="/pricing"
+        href="/pro"
         className="btn-sheen mt-5 inline-flex items-center justify-center rounded-full bg-accent px-6 py-3 text-[15px] font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
       >
-        Découvrir l&apos;offre Conciergerie
+        Découvrir GuestMirror Pro
       </Link>
     </section>
   );

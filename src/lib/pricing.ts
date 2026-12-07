@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 import { OFFERS, formatEur, type OfferId } from "@/lib/plans";
+import { proSalesOpen } from "@/lib/proOffer";
 
 export interface PlanContent {
   /** "pro": GuestMirror Pro, a private-beta access request -- never a checkout. */
@@ -76,7 +77,7 @@ export const PRO_PLAN: PlanContent = {
   description: "Optimise toutes tes annonces Airbnb et Booking depuis un seul espace.",
   priceLabel: formatEur(OFFERS.conciergerie.amountEur),
   period: "/ mois",
-  keyLine: "Bientôt disponible",
+  keyLine: proSalesOpen() ? `${OFFERS.conciergerie.quotaPerPeriod} analyses par mois` : "Bientôt disponible",
   features: [
     "Analyses Airbnb et Booking.com (import manuel)",
     "Tableau de bord professionnel",
@@ -86,7 +87,7 @@ export const PRO_PLAN: PlanContent = {
     "Rapports PDF professionnels",
   ],
   badge: "Pour les professionnels",
-  note: "Sans engagement · Résiliable à tout moment",
+  note: proSalesOpen() ? "Accès immédiat · Sans engagement · Résiliable à tout moment" : "Sans engagement · Résiliable à tout moment",
 };
 
 // Lifetime vs Pro (2026-12): lifetime is the individual offer (one host, their
