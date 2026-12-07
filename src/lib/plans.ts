@@ -39,6 +39,16 @@ export const OFFERS: Record<OfferId, Offer> = {
 
 export const CONCIERGERIE_QUOTA = OFFERS.conciergerie.quotaPerPeriod as number;
 
+/**
+ * New Conciergerie subscriptions are closed (2026-12, GuestMirror Pro private
+ * beta replaces the offer). /api/checkout refuses `offer: "conciergerie"` for
+ * anyone without the subscription, including a page left open from before.
+ * Existing subscriptions are untouched: renewals, credits, refunds and the
+ * billing portal go through the webhook and lib/access as before, and the
+ * Stripe product and prices are kept (never archived or deleted here).
+ */
+export const CONCIERGERIE_ON_SALE = false;
+
 export type StripeMode = "live" | "test";
 
 /** Current prices, per Stripe mode. Test ids are created in test mode only. */

@@ -11,8 +11,10 @@ describe("Black Friday 2026 campaign", () => {
 
   it("ends on 30 Nov 2026 at 23:59:59 Paris time (inclusive), then hides", () => {
     expect(new Date(BLACK_FRIDAY_END_MS).toISOString()).toBe("2026-11-30T22:59:59.000Z");
-    expect(blackFridayActive(Date.parse("2026-11-25T12:00:00Z"))).toBe(true);
-    expect(blackFridayActive(Date.parse("2026-11-30T22:59:59Z"))).toBe(true);
+    // Switched off on 2026-12-07: never active again, even inside its old window.
+    expect(blackFridayActive(Date.parse("2026-11-25T12:00:00Z"))).toBe(false);
+    expect(blackFridayActive(Date.parse("2026-11-30T22:59:59Z"))).toBe(false);
+    expect(blackFridayActive(Date.parse("2026-12-08T12:00:00Z"))).toBe(false);
     expect(blackFridayActive(Date.parse("2026-11-30T23:00:00Z"))).toBe(false);
     expect(blackFridayActive(Date.parse("2026-11-20T12:00:00Z"))).toBe(false);
   });
@@ -24,6 +26,6 @@ describe("Black Friday 2026 campaign", () => {
   });
 
   it("one switch turns everything off", () => {
-    expect(BLACK_FRIDAY.enabled).toBe(true);
+    expect(BLACK_FRIDAY.enabled).toBe(false);
   });
 });

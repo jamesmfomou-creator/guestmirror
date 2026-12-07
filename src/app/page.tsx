@@ -229,8 +229,7 @@ export default async function LandingPage() {
               <CtaTrackedButton
                 href="/analyze"
                 size="lg"
-                variant="outline"
-                className="mt-6 w-full whitespace-normal text-[15px] sm:text-base"
+                className="btn-sheen mt-6 w-full whitespace-normal text-[15px] sm:text-base"
                 ctaLocation="pricing_one_time"
               >
                 Analyser mon annonce gratuitement
@@ -239,7 +238,7 @@ export default async function LandingPage() {
             proAction={
               <ProAccessButton
                 source="landing"
-                className="btn-sheen mt-6 inline-flex w-full items-center justify-center whitespace-normal rounded-full bg-accent px-7 py-3.5 text-[15px] font-medium text-accent-foreground shadow-sm shadow-accent/20 transition-all hover:bg-accent-hover active:scale-[0.98] sm:text-base"
+                className="mt-6 inline-flex w-full items-center justify-center whitespace-normal rounded-full border border-border px-7 py-3.5 text-[15px] font-medium text-foreground transition-all hover:bg-background-alt active:scale-[0.98] sm:text-base"
               />
             }
             lifetimeAction={

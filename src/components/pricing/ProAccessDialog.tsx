@@ -183,7 +183,11 @@ export function ProAccessDialog({
             </button>
             <p className="text-center text-[12.5px] leading-relaxed text-muted-2">
               Accès réservé aux professionnels sur invitation. Sans engagement, aucun paiement. Tes informations servent
-              uniquement à te recontacter au sujet de la bêta.
+              uniquement à te recontacter au sujet de la bêta (
+              <a href="/privacy#guestmirror-pro" target="_blank" rel="noopener" className="underline underline-offset-2">
+                confidentialité
+              </a>
+              ).
             </p>
           </form>
         )}

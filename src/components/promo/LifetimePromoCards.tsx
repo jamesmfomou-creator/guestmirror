@@ -83,7 +83,7 @@ export function LifetimePromoCards({
   const active = useBlackFridayActive();
   return (
     <PricingCards
-      highlight={active ? "lifetime" : "pro"}
+      highlight={active ? "lifetime" : "one_time"}
       oneTimeAction={oneTimeAction}
       proAction={active && campaignProAction ? campaignProAction : proAction}
       lifetimeAction={active && campaignLifetimeAction ? campaignLifetimeAction : lifetimeAction}

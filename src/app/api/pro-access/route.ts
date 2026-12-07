@@ -4,7 +4,9 @@ import { SUPABASE_CONFIGURED } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { clientIp, ipCounterKey } from "@/lib/analyzeRateLimit";
 import { hashIdentifier } from "@/lib/serverSecret";
+import { sendProAccessNotification } from "@/lib/email";
 import {
+  PROPERTY_COUNT_OPTIONS,
   ProAccessRateLimited,
   ProAccessUnavailable,
   proAccessSchema,
@@ -14,7 +16,8 @@ import {
 
 // GuestMirror Pro private beta: stores an access request (supabase/migrations/
 // 0021_pro_access_requests.sql). No payment, no account, no B2B right, no
-// e-mail sent: the owner reads the requests and invites by hand.
+// e-mail to the requester: the owner is notified (PRO_ACCESS_NOTIFY_EMAIL,
+// lib/email.ts) and invites by hand.
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: NO_STORE });
@@ -57,7 +60,22 @@ export async function POST(req: NextRequest) {
   const ip = clientIp(req.headers);
   const ipHash = ip ? hashIdentifier("ip", ipCounterKey(ip)) : null;
   try {
-    const outcome = await saveProAccessRequest(parsed.data, ipHash, supabaseStore(getSupabaseAdmin()! as unknown as SupabaseClient));
+    const store = supabaseStore(getSupabaseAdmin()! as unknown as SupabaseClient);
+    const outcome = await saveProAccessRequest(parsed.data, ipHash, store);
+    // Owner notification: best effort, never fails the stored request.
+    try {
+      const row = await store.findByEmail(parsed.data.email);
+      await sendProAccessNotification({
+        company: parsed.data.company,
+        email: parsed.data.email,
+        propertyCountLabel: PROPERTY_COUNT_OPTIONS.find((o) => o.value === parsed.data.propertyCount)?.label ?? parsed.data.propertyCount,
+        requestedAt: new Date(),
+        source: parsed.data.source,
+        requestCount: row?.request_count ?? 1,
+      });
+    } catch (err) {
+      console.error("[pro-access] owner notification failed:", err instanceof Error ? err.message : err);
+    }
     return json({ ok: true, outcome });
   } catch (err) {
     if (err instanceof ProAccessRateLimited) {

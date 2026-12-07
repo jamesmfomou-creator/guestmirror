@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { SITE_URL } from "@/lib/env";
 import { getAnalysis } from "@/lib/store";
 import { getStripe } from "@/lib/stripe";
-import { ADDON_PACK, OFFERS, PRICING_VERSION, addonPackAvailable, addonPackPriceId, isOfferId, priceIdFor, stripeModeOf, type OfferId } from "@/lib/plans";
+import { ADDON_PACK, CONCIERGERIE_ON_SALE, OFFERS, PRICING_VERSION, addonPackAvailable, addonPackPriceId, isOfferId, priceIdFor, stripeModeOf, type OfferId } from "@/lib/plans";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { listGrantsByEmail } from "@/lib/access/accessStore";
 import { isConciergerieGrantUsable, isLifetimeGrantActive } from "@/lib/access/entitlements";
@@ -71,6 +71,19 @@ export async function POST(req: NextRequest) {
         code: "verify_first",
       },
       409
+    );
+  }
+
+  // Withdrawn offer (lib/plans.ts CONCIERGERIE_ON_SALE): an existing
+  // subscriber was sent to their right just above; nobody else can start one,
+  // whatever page they come from. Checked before the simulated purchase too.
+  if (offer === "conciergerie" && !CONCIERGERIE_ON_SALE) {
+    return json(
+      {
+        error: "L'offre Conciergerie n'est plus proposée. Pour plusieurs logements, découvre GuestMirror Pro (bêta privée) sur la page Tarifs.",
+        code: "offer_withdrawn",
+      },
+      410
     );
   }
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CtaTrackedButton } from "@/components/landing/CtaTrackedButton";
-import { LifetimePromoCards } from "@/components/promo/LifetimePromoCards";
+import { PricingTiers } from "@/components/pricing/PricingTiers";
 import { ProAccessButton } from "@/components/pricing/ProAccessDialog";
 
 export const metadata: Metadata = {
@@ -21,26 +21,19 @@ export default function PricingPage() {
       </p>
 
       <div className="mt-10">
-        <LifetimePromoCards
+        <PricingTiers
           oneTimeAction={
-            <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="mt-6 w-full" ctaLocation="pricing_page_one_time">
-              Analyser mon annonce gratuitement
+            <CtaTrackedButton href="/analyze" size="lg" className="btn-sheen w-full rounded-2xl!" ctaLocation="pricing_page_one_time">
+              Analyser mon annonce
             </CtaTrackedButton>
           }
-          proAction={<ProAccessButton source="pricing_page" />}
+          proAction={
+            <ProAccessButton source="pricing_page" className="inline-flex w-full items-center justify-center rounded-2xl border border-border px-6 py-3.5 text-[15px] font-medium text-foreground transition-all hover:bg-background-alt active:scale-[0.98]">
+              Demander un accès
+            </ProAccessButton>
+          }
           lifetimeAction={
-            <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="mt-6 w-full" ctaLocation="pricing_page_lifetime">
-              Obtenir l&apos;accès à vie
-            </CtaTrackedButton>
-          }
-          campaignProAction={
-            <ProAccessButton
-              source="pricing_page"
-              className="mt-6 inline-flex w-full items-center justify-center rounded-full border border-border px-7 py-3.5 text-base font-medium text-foreground transition-all hover:bg-background-alt active:scale-[0.98]"
-            />
-          }
-          campaignLifetimeAction={
-            <CtaTrackedButton href="/analyze" size="lg" className="mt-6 w-full" ctaLocation="pricing_page_lifetime">
+            <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="w-full rounded-2xl! text-[15px]" ctaLocation="pricing_page_lifetime">
               Obtenir l&apos;accès à vie
             </CtaTrackedButton>
           }
