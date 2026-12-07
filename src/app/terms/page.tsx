@@ -15,9 +15,16 @@ const PUBLISHER = {
   email: "james.mfomou@gmail.com",
   vat: "TVA non applicable, art. 293 B du CGI",
 };
-// Consumer mediator (mandatory for sales to consumers): set once the owner has
-// joined an approved mediator. null = the "Médiation" section says how to reach us only.
-const MEDIATOR: { name: string; url: string } | null = null;
+// Consumer mediator (mandatory for sales to consumers): CM2C, membership active
+// from 7 December 2026 to 7 December 2029 (owner, 2026-12-07).
+const MEDIATOR = {
+  name: "CM2C",
+  address: "49 rue de Ponthieu, 75008 Paris",
+  phone: "01 89 47 00 14",
+  phoneHref: "tel:+33189470014",
+  email: "litiges@cm2c.net",
+  url: "https://www.cm2c.net/declarer-un-litige.php",
+};
 
 export const metadata: Metadata = {
   title: "Conditions d'utilisation et mentions légales",
@@ -47,6 +54,13 @@ export default function TermsPage() {
             <li>Directeur de la publication : {PUBLISHER.name}</li>
             <li>Hébergement : Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis</li>
             <li>Paiements : Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Dublin 2, Irlande</li>
+            <li>
+              Médiateur de la consommation : {MEDIATOR.name} (
+              <a href="#mediation" className="underline underline-offset-2">
+                voir « Médiation de la consommation »
+              </a>
+              )
+            </li>
           </ul>
         </section>
 
@@ -175,17 +189,44 @@ export default function TermsPage() {
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold">Réclamations et médiation</h2>
+          <h2 className="text-lg font-semibold">Réclamations</h2>
           <p className="mt-2 text-muted">
             Pour toute réclamation, écris-nous à{" "}
             <a href={`mailto:${PUBLISHER.email}`} className="underline underline-offset-2">
               {PUBLISHER.email}
             </a>
             : nous répondons sous 7 jours ouvrés.
-            {MEDIATOR
-              ? ` Si le désaccord persiste, tu peux recourir gratuitement au médiateur de la consommation : ${MEDIATOR.name} (${MEDIATOR.url}).`
-              : ""}
           </p>
+        </section>
+
+        <section id="mediation" className="scroll-mt-24">
+          <h2 className="text-lg font-semibold">Médiation de la consommation</h2>
+          <p className="mt-2 text-muted">
+            Conformément aux dispositions du Code de la consommation concernant « le processus de
+            médiation des litiges de la consommation », après une réclamation préalable auprès de{" "}
+            {BRAND_NAME} n&apos;ayant pas abouti à une solution satisfaisante, le consommateur peut
+            recourir gratuitement à une procédure de médiation de la consommation auprès de :
+          </p>
+          <address className="mt-3 not-italic text-muted">
+            <strong className="font-semibold text-foreground">{MEDIATOR.name}</strong>
+            <br />
+            {MEDIATOR.address}
+            <br />
+            Téléphone :{" "}
+            <a href={MEDIATOR.phoneHref} className="underline underline-offset-2">
+              {MEDIATOR.phone}
+            </a>
+            <br />
+            E-mail :{" "}
+            <a href={`mailto:${MEDIATOR.email}`} className="underline underline-offset-2">
+              {MEDIATOR.email}
+            </a>
+            <br />
+            Saisine en ligne :{" "}
+            <a href={MEDIATOR.url} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">
+              {MEDIATOR.url}
+            </a>
+          </address>
         </section>
 
         <section>
