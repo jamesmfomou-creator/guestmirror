@@ -1,5 +1,11 @@
 # GuestMirror Pro — mise en production (V1 commerciale)
 
+**Lancé le 7 décembre 2026.** Migrations 0016-0021 appliquées en production (SQL editor, après copie
+de sauvegarde dans le schéma `backup_20261207`). Déploiement de la fusion `af74788` : créé à 18:58:15,
+en ligne à ~18:58:45 (heure de Paris). Marqueur du dashboard (`NEXT_PUBLIC_PRO_SALES_OPENED_AT`) :
+19:00:00 Paris. Variables : `B2B_MODE=all`, `AI_BUDGET_USD=50` (`month`), `B2B_ALERT_EMAIL`,
+`CRON_SECRET`, vente ouverte. Le test du paywall B2C continue jusqu'au 14/12 16:01.
+
 Branche `pro-v1` (main déployé + `b2b-v1` + V1 commerciale). Rien de ce qui suit n'est fait en
 production sans le feu vert du propriétaire.
 
