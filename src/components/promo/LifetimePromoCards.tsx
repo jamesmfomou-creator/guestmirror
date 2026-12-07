@@ -68,24 +68,24 @@ function MarketingOneTimeNote() {
  */
 export function LifetimePromoCards({
   oneTimeAction,
-  conciergerieAction,
+  proAction,
   lifetimeAction,
-  campaignConciergerieAction,
+  campaignProAction,
   campaignLifetimeAction,
 }: {
   oneTimeAction: ReactNode;
-  conciergerieAction: ReactNode;
+  proAction: ReactNode;
   lifetimeAction: ReactNode;
   /** Same links, swapped emphasis while the campaign runs (lifetime = primary). */
-  campaignConciergerieAction?: ReactNode;
+  campaignProAction?: ReactNode;
   campaignLifetimeAction?: ReactNode;
 }) {
   const active = useBlackFridayActive();
   return (
     <PricingCards
-      highlight={active ? "lifetime" : "conciergerie"}
+      highlight={active ? "lifetime" : "one_time"}
       oneTimeAction={oneTimeAction}
-      conciergerieAction={active && campaignConciergerieAction ? campaignConciergerieAction : conciergerieAction}
+      proAction={active && campaignProAction ? campaignProAction : proAction}
       lifetimeAction={active && campaignLifetimeAction ? campaignLifetimeAction : lifetimeAction}
       lifetimePromo={active ? { badge: "🔥 BLACK FRIDAY", content: <LifetimePromo /> } : undefined}
       oneTimeNote={<MarketingOneTimeNote />}

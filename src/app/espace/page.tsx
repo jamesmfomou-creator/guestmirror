@@ -141,7 +141,7 @@ function OfferCard({ access }: { access: ReportAccess }) {
       )}
       {!access.unlimited && !c && (
         <Link href="/pricing" className="mt-4 inline-block text-[13.5px] font-semibold text-accent-hover underline-offset-4 hover:underline">
-          Voir les offres Conciergerie et Accès à vie
+          Voir l&apos;accès à vie et GuestMirror Pro
         </Link>
       )}
     </section>

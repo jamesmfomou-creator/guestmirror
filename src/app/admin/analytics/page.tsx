@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getConfigComparison } from "@/lib/admin/configComparison";
 import { ConfigComparisonSection } from "./ConfigComparisonSection";
+import { WeeklyComparisonSection } from "./WeeklyComparisonSection";
+import { getWeeklyComparison } from "@/lib/admin/weeklyComparison";
 import {
   getAnalyticsDashboard,
   Period,
@@ -116,7 +118,11 @@ export default async function AdminAnalyticsPage({
 }) {
   const sp = await searchParams;
   const period: Period = sp.period === "today" || sp.period === "30d" ? sp.period : "7d";
-  const [data, configComparison] = await Promise.all([getAnalyticsDashboard(period), getConfigComparison()]);
+  const [data, configComparison, weeklyComparison] = await Promise.all([
+    getAnalyticsDashboard(period),
+    getConfigComparison(),
+    getWeeklyComparison(),
+  ]);
   // Not period-scoped (all-time) -- feedback volume is low enough that a
   // rolling funnel window isn't useful here, unlike the rest of this page.
   const feedback = await listFeedback();
@@ -192,10 +198,10 @@ export default async function AdminAnalyticsPage({
               />
             </div>
             <div className="col-span-2 lg:col-span-3">
-              <HeroStat size="lg" label={`Revenue · ${PERIOD_LABELS[period]}`} value={eur(data.revenue)} hint="encaissé sur la période" />
+              <HeroStat size="lg" label={`Revenue · ${PERIOD_LABELS[period]}`} value={eur(data.revenue)} hint={data.renewals.count > 0 ? `encaissé sur la période, dont ${data.renewals.count} renouvellement${data.renewals.count > 1 ? "s" : ""} d'abonnement (${eur(data.renewals.revenue)}), hors funnel` : "encaissé sur la période"} />
             </div>
             <div className="lg:col-span-2">
-              <HeroStat label="Paiements" value={data.funnel[data.funnel.length - 1]?.count ?? 0} />
+              <HeroStat label="Paiements" value={data.funnel[data.funnel.length - 1]?.count ?? 0} hint="nouveaux achats, hors renouvellements" />
             </div>
             <div className="lg:col-span-2">
               <HeroStat label="Visiteurs uniques" value={data.uniqueVisitors} />
@@ -640,6 +646,7 @@ export default async function AdminAnalyticsPage({
         title={<>Les expériences <em>en cours.</em></>}
         description={<>Chaque test avec ses intervalles de confiance : un écart n&apos;est un résultat que s&apos;il est net.</>}
       />
+      <WeeklyComparisonSection data={weeklyComparison} />
       <ConfigComparisonSection data={configComparison} />
       {/* A/B test: pre-paywall "Aha moment" */}
       <section className="admin-sub">

@@ -484,7 +484,15 @@ async function onAsyncPaymentFailed(session: Stripe.Checkout.Session, deps: Webh
   return "payment_failed";
 }
 
-async function onInvoicePaid(invoice: Stripe.Invoice, deps: WebhookDeps): Promise<Outcome> {
+async function onInvoicePaid(invoice: Stripe.Invoice, deps: WebhookDeps, eventType: string = "invoice.paid"): Promise<Outcome> {
+  // Stripe sends invoice.paid AND invoice.payment_succeeded for the same paid
+  // invoice, within the same second. Rights are idempotent, but the analytics
+  // dedupe (read, then insert) cannot stop two simultaneous deliveries: every
+  // renewal was recorded twice (production, 29 Nov and 1 Dec 2026). The
+  // renewal is therefore tracked from invoice.paid only; payment_succeeded
+  // still applies the rights (harmless repeat), in case it is the only one
+  // delivered for a grant.
+  const trackRenewal = eventType === "invoice.paid";
   const subscriptionId = invoiceSubscriptionId(invoice);
   const line = invoiceLine(invoice);
   const kind = classifyPrice(line.priceId);
@@ -504,8 +512,10 @@ async function onInvoicePaid(invoice: Stripe.Invoice, deps: WebhookDeps): Promis
 
   if (kind.kind === "legacy_plus") {
     if (invoice.billing_reason === "subscription_create") return "legacy_plus_first_invoice";
-    await deps.track({ eventName: "payment_completed", email: invoice.customer_email ?? null, dedupeKey, metadata: renewalMetadata("plus") });
-    await deps.track({ eventName: "subscription_renewed", email: invoice.customer_email ?? null, dedupeKey, metadata: renewalMetadata("plus") });
+    if (trackRenewal) {
+      await deps.track({ eventName: "payment_completed", email: invoice.customer_email ?? null, dedupeKey, metadata: renewalMetadata("plus") });
+      await deps.track({ eventName: "subscription_renewed", email: invoice.customer_email ?? null, dedupeKey, metadata: renewalMetadata("plus") });
+    }
     return "legacy_plus_renewed";
   }
   if (!(kind.kind === "current" && kind.offer === "conciergerie")) return "ignored_not_subscription";
@@ -533,7 +543,7 @@ async function onInvoicePaid(invoice: Stripe.Invoice, deps: WebhookDeps): Promis
   await grantOrderBumpPack(invoice, updated, deps);
 
   // First invoice: counted by subscription_started (checkout). Renewals: real new money.
-  if (invoice.billing_reason !== "subscription_create") {
+  if (invoice.billing_reason !== "subscription_create" && trackRenewal) {
     await deps.track({ eventName: "payment_completed", email: updated.email, dedupeKey, metadata: renewalMetadata("conciergerie") });
     await deps.track({ eventName: "subscription_renewed", email: updated.email, dedupeKey, metadata: renewalMetadata("conciergerie") });
   }
@@ -729,7 +739,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       return onAsyncPaymentFailed(event.data.object as Stripe.Checkout.Session, deps);
     case "invoice.paid":
     case "invoice.payment_succeeded":
-      return onInvoicePaid(event.data.object as Stripe.Invoice, deps);
+      return onInvoicePaid(event.data.object as Stripe.Invoice, deps, event.type);
     case "invoice.payment_failed":
       return onInvoicePaymentFailed(event.data.object as Stripe.Invoice, deps);
     case "customer.subscription.created":

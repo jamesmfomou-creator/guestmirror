@@ -13,6 +13,7 @@ import { ScrollingShowcase } from "@/components/landing/ScrollingShowcase";
 import { CaseStudiesCarousel } from "@/components/landing/CaseStudiesCarousel";
 import { getShowcaseItems } from "@/lib/showcase";
 import { LifetimePromoCards } from "@/components/promo/LifetimePromoCards";
+import { ProComingSoon } from "@/components/pricing/ProComingSoon";
 import { FAQAccordion } from "@/components/landing/FAQAccordion";
 import { Reveal } from "@/components/landing/Reveal";
 import { BRAND_NAME } from "@/lib/brand";
@@ -61,7 +62,7 @@ const FAQ = [
   },
   {
     q: "Combien coûte l'analyse complète ?",
-    a: "7,90 € en paiement unique pour le rapport complet d'une annonce. 34,90 €/mois avec l'offre Conciergerie pour 20 analyses par mois (résiliable à tout moment). Ou 89 € une seule fois pour l'accès à vie, avec des analyses illimitées et sans abonnement.",
+    a: "L'analyse est gratuite. 7,90 € en paiement unique pour le rapport complet d'une annonce, ou 89 € une seule fois pour l'accès à vie, avec des analyses illimitées et sans abonnement. Pour les conciergeries, GuestMirror Pro (34,90 €/mois, 20 analyses par mois) arrive bientôt.",
   },
 ];
 
@@ -217,7 +218,7 @@ export default async function LandingPage() {
                 Découvre exactement <em>quoi améliorer</em>
               </>
             }
-            description="Un rapport pour ton annonce, 20 analyses par mois pour tes logements, ou un accès à vie sans abonnement."
+            description="Un rapport pour ton annonce, un accès à vie sans abonnement, ou GuestMirror Pro pour les conciergeries."
           />
         </div>
         <Reveal className="mx-auto mt-14 max-w-5xl px-5 text-center">
@@ -228,22 +229,14 @@ export default async function LandingPage() {
               <CtaTrackedButton
                 href="/analyze"
                 size="lg"
-                variant="outline"
-                className="mt-6 w-full whitespace-normal text-[15px] sm:text-base"
+                className="btn-sheen mt-6 w-full whitespace-normal text-[15px] sm:text-base"
                 ctaLocation="pricing_one_time"
               >
                 Analyser mon annonce gratuitement
               </CtaTrackedButton>
             }
-            conciergerieAction={
-              <CtaTrackedButton
-                href="/analyze"
-                size="lg"
-                className="btn-sheen mt-6 w-full whitespace-normal text-[15px] sm:text-base"
-                ctaLocation="pricing_conciergerie"
-              >
-                Choisir Conciergerie
-              </CtaTrackedButton>
+            proAction={
+              <ProComingSoon className="mt-6" />
             }
             lifetimeAction={
               <CtaTrackedButton
@@ -256,16 +249,8 @@ export default async function LandingPage() {
                 Obtenir l&apos;accès à vie
               </CtaTrackedButton>
             }
-            campaignConciergerieAction={
-              <CtaTrackedButton
-                href="/analyze"
-                size="lg"
-                variant="outline"
-                className="mt-6 w-full whitespace-normal text-[15px] sm:text-base"
-                ctaLocation="pricing_conciergerie"
-              >
-                Choisir Conciergerie
-              </CtaTrackedButton>
+            campaignProAction={
+              <ProComingSoon className="mt-6" />
             }
             campaignLifetimeAction={
               <CtaTrackedButton

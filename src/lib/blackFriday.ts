@@ -13,7 +13,7 @@ import { OFFERS, formatEur } from "@/lib/plans";
  * Turn off: `enabled: false` (components stay, nothing renders).
  */
 export const BLACK_FRIDAY = {
-  enabled: true,
+  enabled: false, // campaign over (30 Nov 2026); turned off 2026-12-07, owner's request
   startsAt: "2026-11-22T00:00:00+01:00",
   /** Inclusive end: 30 November 2026, 23:59:59 Paris time. */
   endsAt: "2026-11-30T23:59:59+01:00",

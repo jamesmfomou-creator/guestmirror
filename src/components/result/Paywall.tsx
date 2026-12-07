@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PricingCards } from "@/components/pricing/PricingCards";
 import { track } from "@/lib/analytics";
@@ -9,22 +9,25 @@ import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
 import { UserType, PropertyCountRange } from "@/lib/types";
 import type { PaywallPreview } from "@/lib/paywallPreview";
 import { PaywallPreviewV2 } from "./PaywallPreviewV2";
-import { ConciergerieCheckoutSheet } from "./ConciergerieCheckoutSheet";
 import { SHOW_OFFERS_EVENT } from "./ImprovementPlanCard";
-import { ADDON_PACK, OFFERS, type OfferId } from "@/lib/plans";
+import { PaywallPlan } from "./PaywallPlan";
+import type { PaywallPlan as PaywallPlanData } from "@/lib/paywallPlan";
+import { OFFERS } from "@/lib/plans";
+import { ProComingSoon } from "@/components/pricing/ProComingSoon";
 
-type Plan = OfferId;
+// Offers sold from the paywall. The Conciergerie subscription is no longer
+// sold (GuestMirror Pro, a private-beta access request, replaced its card in
+// 2026-12); existing subscribers keep everything (rights, renewals, credits).
+type Plan = "one_time" | "lifetime";
 
 // Offer-specific event names. one_time/lifetime keep their historical names
 // so existing dashboards stay continuous; Conciergerie is new.
 const OFFER_CLICKED = {
   one_time: "one_time_offer_clicked",
-  conciergerie: "conciergerie_offer_clicked",
   lifetime: "lifetime_offer_clicked",
 } as const;
 const OFFER_CHECKOUT_STARTED = {
   one_time: "one_time_checkout_started",
-  conciergerie: "conciergerie_checkout_started",
   lifetime: "lifetime_checkout_started",
 } as const;
 
@@ -49,8 +52,8 @@ export function Paywall({
   userType,
   propertyCountRange,
   preview,
+  plan,
   emailsReportLink,
-  addonAvailable = false,
   singleCopy = false,
   hidePreviewContents = false,
   revealOnRequest = false,
@@ -67,9 +70,14 @@ export function Paywall({
   // exactly what it did before the experiment (the control). Names and
   // counts only -- see lib/paywallPreview.ts.
   preview?: PaywallPreview;
+  /**
+   * Paywall "v2_plan" (lib/paywallPlan.ts, built server side): the
+   * personalised paywall shown at once, 7,90 € dominant, lifetime and Pro as
+   * secondary options. Takes precedence over `preview`; never revealed on
+   * request (pass revealOnRequest false).
+   */
+  plan?: PaywallPlanData;
   emailsReportLink?: boolean;
-  /** The one-time "10 analyses" pack can be added to the Conciergerie checkout. */
-  addonAvailable?: boolean;
   /**
    * Free result reveal_v1 (lib/resultVersion.ts): the "Aha" A/B test is
    * closed, so the heading no longer depends on ab_variant (the A wording is
@@ -103,6 +111,7 @@ export function Paywall({
   // arm rather than a new, orthogonal test).
   const [abVariant] = useState(() => getAbVariant());
 
+  const presentationName = plan ? "v2_plan" : preview ? "v2" : "control";
   const [revealed, setRevealed] = useState(!revealOnRequest || canceled);
   useEffect(() => {
     if (!revealOnRequest) return;
@@ -153,6 +162,7 @@ export function Paywall({
   // The three offers themselves on screen (journey goal_value_v1): the
   // denominator for "chose an offer", whatever the paywall head above them.
   const offersRef = useInViewOnce<HTMLDivElement>(() => {
+    if (plan) return; // PaywallPlan tracks its own main offer card
     track("offers_viewed", {
       analysisId,
       presentation: preview ? "v2" : "control",
@@ -164,39 +174,19 @@ export function Paywall({
   const showConciergeBanner =
     userType === "concierge" || (propertyCountRange != null && MULTI_PROPERTY_RANGES.includes(propertyCountRange));
 
-  // Conciergerie with the add-on available: a summary step before Stripe,
-  // where the pack can be ticked (never pre-ticked).
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [addon, setAddon] = useState(false);
-  const closeSheet = useCallback(() => {
-    setSheetOpen(false);
-    setError(null);
-  }, []);
-
-  function handleSelect(plan: Plan) {
-    if (plan === "conciergerie" && addonAvailable) {
-      trackOfferClick(plan);
-      setError(null);
-      setAddon(false);
-      setSheetOpen(true);
-      track("addon_offered", { analysisId, source: "subscription_checkout", price: ADDON_PACK.amountEur });
-      return;
-    }
-    trackOfferClick(plan);
-    void startCheckout(plan, false);
+  function handleSelect(offer: Plan) {
+    trackOfferClick(offer);
+    void startCheckout(offer);
   }
 
-  function toggleAddon(next: boolean) {
-    setAddon(next);
-    track(next ? "addon_selected" : "addon_removed", { analysisId, source: "subscription_checkout", price: ADDON_PACK.amountEur });
-  }
-
-  function trackOfferClick(plan: Plan) {
+  function trackOfferClick(offer: Plan) {
+    const plan = offer;
     const price = OFFERS[plan].amountEur;
     track("paywall_cta_clicked", {
       analysisId,
       plan,
       price,
+      presentation: presentationName,
       ab_variant: getAbVariant(),
       input_method: inputMethod,
       user_type: userType,
@@ -206,7 +196,7 @@ export function Paywall({
     track(OFFER_CLICKED[plan], { analysisId, price, overall_score: overallScore, user_type: userType, property_count_range: propertyCountRange });
   }
 
-  async function startCheckout(plan: Plan, withAddon: boolean) {
+  async function startCheckout(plan: Plan) {
     setLoadingPlan(plan);
     setError(null);
     const price = OFFERS[plan].amountEur;
@@ -214,22 +204,18 @@ export function Paywall({
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ analysisId, offer: plan, ...(plan === "conciergerie" && addonAvailable ? { addon: withAddon } : {}) }),
+        body: JSON.stringify({ analysisId, offer: plan }),
       });
       const json = await res.json();
       if (!res.ok) {
         if (json.code === "verify_first") {
-          setSheetOpen(false);
           document.getElementById("verify-access")?.scrollIntoView({ behavior: "smooth", block: "center" });
         }
         throw new Error(json.error || "Le paiement n'a pas pu être initié.");
       }
 
-      track("checkout_started", { analysisId, plan, price, currency: "EUR", input_method: inputMethod, user_type: userType, property_count_range: propertyCountRange });
-      track(OFFER_CHECKOUT_STARTED[plan], { analysisId, price, currency: "EUR", addon: plan === "conciergerie" ? withAddon : undefined });
-      if (withAddon) {
-        track("addon_checkout_started", { analysisId, source: "subscription_checkout", price: ADDON_PACK.amountEur, currency: "EUR" });
-      }
+      track("checkout_started", { analysisId, plan, price, currency: "EUR", presentation: presentationName, input_method: inputMethod, user_type: userType, property_count_range: propertyCountRange });
+      track(OFFER_CHECKOUT_STARTED[plan], { analysisId, price, currency: "EUR", presentation: presentationName });
 
       window.location.href = json.url;
     } catch (err) {
@@ -237,6 +223,21 @@ export function Paywall({
       setLoadingPlan(null);
     }
   }
+
+  const notices = (
+    <>
+      {canceled && (
+        <p className={`mx-auto max-w-md rounded-xl bg-score-mid/10 px-4 py-3 text-center text-sm text-score-mid ${plan ? "mt-4" : "mt-5"}`}>
+          Le paiement a été annulé. Tu peux réessayer quand tu veux.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className={`mx-auto max-w-md rounded-xl bg-score-low/10 px-4 py-3 text-center text-sm text-score-low ${plan ? "mt-4" : "mt-5"}`}>
+          {error}
+        </p>
+      )}
+    </>
+  );
 
   return (
     // Always mounted (the view trackers attach on mount); display:none until
@@ -247,16 +248,16 @@ export function Paywall({
       hidden={!revealed}
       className={`mx-auto mt-6 max-w-5xl scroll-mt-20 ${revealOnRequest && revealed ? "gm-reveal" : ""}`}
     >
-      <ConciergerieCheckoutSheet
-        open={sheetOpen}
-        addon={addon}
-        loading={loadingPlan === "conciergerie"}
-        error={sheetOpen ? error : null}
-        onToggleAddon={toggleAddon}
-        onConfirm={() => void startCheckout("conciergerie", addon)}
-        onClose={closeSheet}
-      />
-      {preview ? (
+      {plan ? (
+        <PaywallPlan
+          notice={notices}
+          analysisId={analysisId}
+          plan={plan}
+          emailsReportLink={emailsReportLink === true}
+          loadingPlan={loadingPlan}
+          onBuy={handleSelect}
+        />
+      ) : preview ? (
         <PaywallPreviewV2
           analysisId={analysisId}
           preview={preview}
@@ -302,23 +303,16 @@ export function Paywall({
         </>
       )}
 
-      {canceled && (
-        <p className="mx-auto mt-5 max-w-md rounded-xl bg-score-mid/10 px-4 py-3 text-center text-sm text-score-mid">
-          Le paiement a été annulé. Tu peux réessayer quand tu veux.
-        </p>
-      )}
-      {error && (
-        <p className="mx-auto mt-5 max-w-md rounded-xl bg-score-low/10 px-4 py-3 text-center text-sm text-score-low">
-          {error}
-        </p>
-      )}
+      {!plan && notices}
 
-      {preview && (
+      {preview && !plan && (
         <p className="mt-10 text-center text-sm font-semibold text-foreground">
           Toutes les formules
         </p>
       )}
-      {/* The three offers: target of "Découvrir mes formules" (ImprovementPlanCard). */}
+      {/* The three offers: target of "Découvrir mes formules" (ImprovementPlanCard).
+          v2_plan shows its own hierarchy above instead. */}
+      {!plan && (
       <div ref={offersRef} id="formules" className={`scroll-mt-24 outline-none ${preview ? "mt-4" : "mt-7"}`}>
         <PricingCards
           highlight="one_time"
@@ -336,16 +330,8 @@ export function Paywall({
               {loadingPlan === "one_time" ? "Redirection…" : "Obtenir mon annonce optimisée"}
             </Button>
           }
-          conciergerieAction={
-            <Button
-              size="lg"
-              variant="outline"
-              className="mt-6 w-full"
-              onClick={() => handleSelect("conciergerie")}
-              disabled={loadingPlan !== null}
-            >
-              {loadingPlan === "conciergerie" ? "Redirection…" : "Choisir Conciergerie"}
-            </Button>
+          proAction={
+            <ProComingSoon className="mt-6" />
           }
           lifetimeAction={
             <Button
@@ -360,6 +346,7 @@ export function Paywall({
           }
         />
       </div>
+      )}
     </div>
   );
 }
