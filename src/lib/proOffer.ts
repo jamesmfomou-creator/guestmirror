@@ -17,12 +17,15 @@
 
 export const PRO_LAUNCH_ID = "pro_v1";
 
-export function proSalesOpen(env: Record<string, string | undefined> = process.env): boolean {
-  return env.NEXT_PUBLIC_PRO_SALES_OPEN === "1";
+// The variables are read LITERALLY (process.env.NEXT_PUBLIC_...): Next.js only
+// inlines that exact form in client bundles; any indirection reads undefined
+// in the browser (found on staging 2026-12-07: card "open", button "closed").
+export function proSalesOpen(): boolean {
+  return process.env.NEXT_PUBLIC_PRO_SALES_OPEN === "1";
 }
 
 /** When sales opened (ISO), or null. */
-export function proSalesOpenedAt(env: Record<string, string | undefined> = process.env): string | null {
-  const v = env.NEXT_PUBLIC_PRO_SALES_OPENED_AT?.trim();
+export function proSalesOpenedAt(): string | null {
+  const v = process.env.NEXT_PUBLIC_PRO_SALES_OPENED_AT?.trim();
   return v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null;
 }
