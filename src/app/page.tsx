@@ -13,7 +13,7 @@ import { ScrollingShowcase } from "@/components/landing/ScrollingShowcase";
 import { CaseStudiesCarousel } from "@/components/landing/CaseStudiesCarousel";
 import { getShowcaseItems } from "@/lib/showcase";
 import { LifetimePromoCards } from "@/components/promo/LifetimePromoCards";
-import { ProAccessButton } from "@/components/pricing/ProAccessDialog";
+import { ProComingSoon } from "@/components/pricing/ProComingSoon";
 import { FAQAccordion } from "@/components/landing/FAQAccordion";
 import { Reveal } from "@/components/landing/Reveal";
 import { BRAND_NAME } from "@/lib/brand";
@@ -62,7 +62,7 @@ const FAQ = [
   },
   {
     q: "Combien coûte l'analyse complète ?",
-    a: "L'analyse est gratuite. 7,90 € en paiement unique pour le rapport complet d'une annonce, ou 89 € une seule fois pour l'accès à vie, avec des analyses illimitées et sans abonnement. Pour les conciergeries, GuestMirror Pro est en bêta privée, sur invitation.",
+    a: "L'analyse est gratuite. 7,90 € en paiement unique pour le rapport complet d'une annonce, ou 89 € une seule fois pour l'accès à vie, avec des analyses illimitées et sans abonnement. Pour les conciergeries, GuestMirror Pro (34,90 €/mois, 20 analyses par mois) arrive bientôt.",
   },
 ];
 
@@ -236,10 +236,7 @@ export default async function LandingPage() {
               </CtaTrackedButton>
             }
             proAction={
-              <ProAccessButton
-                source="landing"
-                className="mt-6 inline-flex w-full items-center justify-center whitespace-normal rounded-full border border-border px-7 py-3.5 text-[15px] font-medium text-foreground transition-all hover:bg-background-alt active:scale-[0.98] sm:text-base"
-              />
+              <ProComingSoon className="mt-6" />
             }
             lifetimeAction={
               <CtaTrackedButton
@@ -253,10 +250,7 @@ export default async function LandingPage() {
               </CtaTrackedButton>
             }
             campaignProAction={
-              <ProAccessButton
-                source="landing"
-                className="mt-6 inline-flex w-full items-center justify-center whitespace-normal rounded-full border border-border px-7 py-3.5 text-[15px] font-medium text-foreground transition-all hover:bg-background-alt active:scale-[0.98] sm:text-base"
-              />
+              <ProComingSoon className="mt-6" />
             }
             campaignLifetimeAction={
               <CtaTrackedButton

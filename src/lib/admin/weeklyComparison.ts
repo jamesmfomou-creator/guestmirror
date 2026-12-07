@@ -64,8 +64,6 @@ export interface WeekStats {
   paywallViewers: number;
   mainCtaClickers: number;
   lifetimeClickers: number;
-  proClickers: number;
-  proRequests: number;
   checkoutsByOffer: Record<OfferKey, number>;
   paymentsByOffer: Record<OfferKey, number>;
   revenueByOffer: Record<OfferKey, number>;
@@ -114,8 +112,7 @@ export function computeWeek(events: WEvent[], meta: { key: string; label: string
   const mainCta = visitors(ctaRows.filter((e) => str(e, "plan") === "one_time"));
   const lifetimeCta = visitors(ctaRows.filter((e) => str(e, "plan") === "lifetime"));
   const conciergerieCta = visitors(ctaRows.filter((e) => str(e, "plan") === "conciergerie"));
-  const proPaywall = visitors(by("pro_offer_clicked").filter((e) => str(e, "source") === "paywall"));
-  const offerClickers = new Set([...mainCta, ...lifetimeCta, ...conciergerieCta, ...proPaywall]);
+  const offerClickers = new Set([...mainCta, ...lifetimeCta, ...conciergerieCta]);
 
   const checkoutRows = by("checkout_started");
   const checkoutsByOffer = zeroOffers();
@@ -170,8 +167,6 @@ export function computeWeek(events: WEvent[], meta: { key: string; label: string
     paywallViewers: paywall.size,
     mainCtaClickers: mainCta.size,
     lifetimeClickers: lifetimeCta.size,
-    proClickers: visitors(by("pro_offer_clicked")).size,
-    proRequests: visitors(by("pro_access_requested")).size,
     checkoutsByOffer,
     paymentsByOffer,
     revenueByOffer: Object.fromEntries(OFFERS.map((o) => [o, Math.round(revenueByOffer[o] * 100) / 100])) as Record<OfferKey, number>,
@@ -200,8 +195,6 @@ export const WEEK_EVENTS = [
   "free_result_viewed",
   "paywall_viewed",
   "paywall_cta_clicked",
-  "pro_offer_clicked",
-  "pro_access_requested",
   "checkout_started",
   "payment_completed",
   "subscription_started",

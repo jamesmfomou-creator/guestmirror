@@ -12,7 +12,7 @@ type Row =
 const ROWS: Row[] = [
   { group: "Indicateurs prioritaires", label: "Revenu / utilisateur ayant vu son résultat", hint: "métrique principale · nouveaux paiements ÷ visiteurs uniques free_result_viewed", kind: "eur", get: (w) => w.revenuePerResultViewer },
   { label: "Résultat vu → paiement", hint: "visiteurs du résultat ayant payé ÷ visiteurs du résultat", kind: "ratio", get: (w) => w.paymentPerResultViewer, target: "repère 5 %" },
-  { label: "Paywall vu → clic sur une offre", hint: "7,90 €, accès à vie ou GuestMirror Pro · cohorte des paywalls vus", kind: "ratio", get: (w) => w.offerClickPerPaywallViewer, target: "repère 10-15 %" },
+  { label: "Paywall vu → clic sur une offre", hint: "7,90 € ou accès à vie · cohorte des paywalls vus", kind: "ratio", get: (w) => w.offerClickPerPaywallViewer, target: "repère 10-15 %" },
   { label: "Paywall vu → paiement", hint: "cohorte des paywalls vus", kind: "ratio", get: (w) => w.paymentPerPaywallViewer, target: "repère 8 %" },
   { label: "Clic offre → checkout", hint: "cohorte des cliqueurs", kind: "ratio", get: (w) => w.checkoutPerOfferClicker },
   { label: "Checkout → paiement", hint: "analyses passées au checkout puis payées", kind: "ratio", get: (w) => w.paymentPerCheckout },
@@ -30,8 +30,6 @@ const ROWS: Row[] = [
   { label: "Ont vu le paywall", hint: "paywall_viewed — sens différent selon la période, voir la note", kind: "n", get: (w) => w.paywallViewers },
   { label: "Clics CTA principal 7,90 €", hint: "paywall_cta_clicked plan=one_time", kind: "n", get: (w) => w.mainCtaClickers },
   { label: "Clics accès à vie", hint: "paywall_cta_clicked plan=lifetime", kind: "n", get: (w) => w.lifetimeClickers },
-  { label: "Clics GuestMirror Pro", hint: "pro_offer_clicked, toutes pages", kind: "n", get: (w) => w.proClickers },
-  { label: "Demandes d'accès Pro envoyées", hint: "pro_access_requested", kind: "n", get: (w) => w.proRequests },
   { label: "Checkouts 7,90 €", hint: "visiteurs (checkout_started)", kind: "n", get: (w) => w.checkoutsByOffer.one_time },
   { label: "Checkouts accès à vie", hint: "visiteurs (checkout_started)", kind: "n", get: (w) => w.checkoutsByOffer.lifetime },
   { label: "Paiements 7,90 € confirmés", hint: "webhook Stripe", kind: "n", get: (w) => w.paymentsByOffer.one_time },

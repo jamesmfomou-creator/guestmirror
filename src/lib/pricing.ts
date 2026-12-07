@@ -64,28 +64,29 @@ export const CONCIERGERIE_PLAN: PlanContent = {
   note: "Renouvelées chaque mois, non cumulables • Résiliable à tout moment",
 };
 
-// GuestMirror Pro (private beta, 2026-12): replaces the Conciergerie card.
-// No price is shown and no payment starts: the button opens an access
-// request (components/pricing/ProAccessDialog.tsx). Only features that exist
-// in the private beta (branch b2b-v1, validated on staging and with a first
-// conciergerie): several properties in one dashboard, Airbnb + Booking.com
-// (Booking.com by import), grouped analyses, prioritised recommendations, PDF
-// reports. Never a PMS connector (not built).
+// GuestMirror Pro (2026-12): the professional subscription, 34,90 €/mois
+// (the existing Conciergerie price, to be renamed in Stripe), 20 analyses per
+// month. Shown "Bientôt disponible" WITHOUT any way to pay until the B2B space
+// is live (owner's decision 2026-12-07): no button, no checkout, and
+// /api/checkout refuses the offer (CONCIERGERIE_ON_SALE = false). Only
+// features of the B2B v1 (branch b2b-v1); Booking.com by manual import.
 export const PRO_PLAN: PlanContent = {
   id: "pro",
   name: "GuestMirror Pro",
-  description: "La solution d'optimisation Airbnb & Booking conçue pour les conciergeries.",
-  priceLabel: "Sur invitation",
-  keyLine: "Bêta privée",
+  description: "Optimise toutes tes annonces Airbnb et Booking depuis un seul espace.",
+  priceLabel: formatEur(OFFERS.conciergerie.amountEur),
+  period: "/ mois",
+  keyLine: "Bientôt disponible",
   features: [
-    "Plusieurs logements dans un tableau de bord",
-    "Annonces Airbnb et Booking.com",
+    "Analyses Airbnb et Booking.com (import manuel)",
+    "Tableau de bord professionnel",
+    "Gestion de plusieurs logements",
     "Analyses groupées de ton portefeuille",
-    "Recommandations classées par priorité",
+    "Recommandations personnalisées",
     "Rapports PDF professionnels",
   ],
-  badge: "Bêta privée — Pour les professionnels",
-  note: "Accès réservé aux professionnels sur invitation.",
+  badge: "Pour les professionnels",
+  note: "Sans engagement · Résiliable à tout moment",
 };
 
 // Lifetime vs Pro (2026-12): lifetime is the individual offer (one host, their

@@ -38,18 +38,18 @@ export function PricingTiers({
       sub: "Paiement unique",
       features: ["Titres optimisés", "Description réécrite", "Conseils photos", "Plan d'action"],
       action: oneTimeAction,
-      note: `Diagnostic gratuit, puis ${formatEur(OFFERS.one_time.amountEur)} pour débloquer ton plan`,
+      note: `Diagnostic gratuit, puis ${formatEur(OFFERS.one_time.amountEur).replace(" ", "\u00a0")} pour débloquer ton plan`,
       featured: true,
     },
     {
       key: "pro",
       audience: "Pour les professionnels",
       name: "GuestMirror Pro",
-      price: "Sur invitation",
-      sub: "Bêta privée",
-      features: ["Airbnb & Booking", "Plusieurs logements", "Rapports professionnels"],
+      price: formatEur(OFFERS.conciergerie.amountEur),
+      sub: "par mois · Bientôt disponible",
+      features: ["Airbnb et Booking.com (import manuel)", "Plusieurs logements", "Analyses groupées", "Rapports PDF professionnels"],
       action: proAction,
-      note: "Accès réservé aux professionnels sur invitation",
+      note: "Sans engagement · Résiliable à tout moment",
     },
     {
       key: "lifetime",
@@ -76,7 +76,7 @@ export function PricingTiers({
         >
           <p className={cn("text-[15px]", t.featured ? "font-medium text-accent-hover" : "text-muted")}>{t.audience}</p>
           <h2 className="mt-3 text-xl font-semibold tracking-tight text-foreground">{t.name}</h2>
-          <p className={cn("mt-4 font-semibold tracking-tight text-foreground", t.key === "pro" ? "text-[1.9rem] leading-[3rem]" : "text-5xl")}>
+          <p className={cn("mt-4 font-semibold tracking-tight text-foreground", "text-5xl")}>
             {t.price}
           </p>
           <p className="mt-2 text-[15px] text-muted">{t.sub}</p>

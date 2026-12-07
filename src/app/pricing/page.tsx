@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { CtaTrackedButton } from "@/components/landing/CtaTrackedButton";
 import { PricingTiers } from "@/components/pricing/PricingTiers";
-import { ProAccessButton } from "@/components/pricing/ProAccessDialog";
+import { ProComingSoon } from "@/components/pricing/ProComingSoon";
 
 export const metadata: Metadata = {
   title: "Tarif",
   description:
-    "Ton annonce optimisée à 7,90 €, accès à vie à 89 € sans abonnement, ou GuestMirror Pro pour les conciergeries (bêta privée sur invitation).",
+    "Ton annonce optimisée à 7,90 €, accès à vie à 89 € sans abonnement, ou GuestMirror Pro pour les conciergeries (bientôt disponible).",
 };
 
 export default function PricingPage() {
@@ -28,9 +28,7 @@ export default function PricingPage() {
             </CtaTrackedButton>
           }
           proAction={
-            <ProAccessButton source="pricing_page" className="inline-flex w-full items-center justify-center rounded-2xl border border-border px-6 py-3.5 text-[15px] font-medium text-foreground transition-all hover:bg-background-alt active:scale-[0.98]">
-              Demander un accès
-            </ProAccessButton>
+            <ProComingSoon />
           }
           lifetimeAction={
             <CtaTrackedButton href="/analyze" size="lg" variant="outline" className="w-full! rounded-2xl! text-[15px]" ctaLocation="pricing_page_lifetime">

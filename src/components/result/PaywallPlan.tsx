@@ -7,8 +7,8 @@ import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
 import { severityEmoji, severityLabel } from "@/lib/utils";
 import type { PaywallPlan as PaywallPlanData } from "@/lib/paywallPlan";
 import { OFFERS, formatEur } from "@/lib/plans";
-import { LIFETIME_PLAN, ONE_TIME_PLAN } from "@/lib/pricing";
-import { ProAccessButton } from "@/components/pricing/ProAccessDialog";
+import { LIFETIME_PLAN, ONE_TIME_PLAN, PRO_PLAN } from "@/lib/pricing";
+import { ProComingSoon } from "@/components/pricing/ProComingSoon";
 
 /**
  * Paywall "v2_plan" (lib/paywallExperiment.ts): the post-analysis paywall,
@@ -23,6 +23,7 @@ import { ProAccessButton } from "@/components/pricing/ProAccessDialog";
  *   5. reassurance;
  *   6. lifetime and GuestMirror Pro as secondary options, with their price and
  *      conditions visible (never hidden), never competing with the main CTA.
+ *      Pro is "Bientôt disponible" (no button) until the offer opens.
  *
  * Client component: `plan` is built server side by lib/paywallPlan.ts (counts,
  * fixed sentences, weakness names) -- never pass the analysis result here.
@@ -182,20 +183,15 @@ export function PaywallPlan({
           <p className="text-[13.5px] text-muted">Tu gères plusieurs logements&nbsp;?</p>
           <p className="mt-2 flex items-baseline justify-between gap-2">
             <span className="text-[15px] font-semibold text-foreground">GuestMirror Pro</span>
-            <span className="whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent-hover">
-              Bêta privée
+            <span className="whitespace-nowrap text-[15px] font-semibold text-foreground">
+              {PRO_PLAN.priceLabel}
+              <span className="text-[12.5px] font-normal text-muted"> {PRO_PLAN.period}</span>
             </span>
           </p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-muted-2">
-            Pour les conciergeries : plusieurs logements, Airbnb et Booking.com, rapports PDF. Sur invitation, sans paiement.
+            Pour les conciergeries : plusieurs logements, Airbnb et Booking.com, rapports PDF. {PRO_PLAN.note}.
           </p>
-          <ProAccessButton
-            source="paywall"
-            analysisId={analysisId}
-            className="mt-3 inline-flex w-full items-center justify-center rounded-full border border-border px-4 py-2.5 text-[14px] font-medium text-foreground transition-colors hover:bg-background-alt"
-          >
-            Découvrir GuestMirror Pro
-          </ProAccessButton>
+          <ProComingSoon className="mt-3 py-2.5 text-[14px]" />
         </div>
       </div>
     </div>

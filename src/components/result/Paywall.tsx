@@ -13,7 +13,7 @@ import { SHOW_OFFERS_EVENT } from "./ImprovementPlanCard";
 import { PaywallPlan } from "./PaywallPlan";
 import type { PaywallPlan as PaywallPlanData } from "@/lib/paywallPlan";
 import { OFFERS } from "@/lib/plans";
-import { ProAccessButton } from "@/components/pricing/ProAccessDialog";
+import { ProComingSoon } from "@/components/pricing/ProComingSoon";
 
 // Offers sold from the paywall. The Conciergerie subscription is no longer
 // sold (GuestMirror Pro, a private-beta access request, replaced its card in
@@ -331,11 +331,7 @@ export function Paywall({
             </Button>
           }
           proAction={
-            <ProAccessButton
-              source="paywall"
-              analysisId={analysisId}
-              className="mt-6 inline-flex w-full items-center justify-center rounded-full border border-border px-7 py-3.5 text-base font-medium text-foreground transition-all hover:bg-background-alt active:scale-[0.98]"
-            />
+            <ProComingSoon className="mt-6" />
           }
           lifetimeAction={
             <Button

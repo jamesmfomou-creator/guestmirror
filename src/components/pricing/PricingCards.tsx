@@ -8,8 +8,8 @@ import { PricingCard } from "./PricingCard";
  * paywall. Mobile-first: stacked, then side by side from the md breakpoint.
  * `highlight` is the visually emphasised card: the middle one on marketing
  * pages, the single analysis on the paywall (one listing, one report).
- * Since 2026-12 the middle card is GuestMirror Pro (private beta, access
- * request, no price) instead of the Conciergerie subscription.
+ * Since 2026-12 the middle card is GuestMirror Pro (34,90 €/mois,
+ * "Bientôt disponible", nothing to pay yet) instead of the Conciergerie card.
  */
 export function PricingCards({
   oneTimeAction,
@@ -22,7 +22,7 @@ export function PricingCards({
   oneTimeNote,
 }: {
   oneTimeAction: ReactNode;
-  /** Opens the Pro access request (ProAccessButton) -- never a checkout. */
+  /** GuestMirror Pro's action: ProComingSoon until the offer opens -- never a checkout here. */
   proAction: ReactNode;
   lifetimeAction: ReactNode;
   highlight?: OfferId | "pro";
@@ -43,7 +43,7 @@ export function PricingCards({
     <div>
       {showConciergeBanner && (
         <p className="mx-auto mb-5 max-w-md rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-hover">
-          Tu gères plusieurs logements ? GuestMirror Pro, en bêta privée, est conçu pour les conciergeries.
+          Tu gères plusieurs logements ? GuestMirror Pro, conçu pour les conciergeries, arrive bientôt.
         </p>
       )}
       <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 md:grid-cols-3">

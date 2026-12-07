@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
   if (offer === "conciergerie" && !CONCIERGERIE_ON_SALE) {
     return json(
       {
-        error: "L'offre Conciergerie n'est plus proposée. Pour plusieurs logements, découvre GuestMirror Pro (bêta privée) sur la page Tarifs.",
+        error: "L'offre Conciergerie n'est plus proposée. Pour plusieurs logements, GuestMirror Pro arrive bientôt (page Tarifs).",
         code: "offer_withdrawn",
       },
       410

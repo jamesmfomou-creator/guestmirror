@@ -36,19 +36,6 @@ export default function PrivacyPage() {
           </p>
         </section>
 
-        <section id="guestmirror-pro">
-          <h2 className="text-lg font-semibold">Demandes d&apos;accès à GuestMirror Pro</h2>
-          <p className="mt-2 text-muted">
-            Si tu demandes un accès à la bêta privée GuestMirror Pro, nous enregistrons ton e-mail
-            professionnel, le nom de ta conciergerie, la tranche de logements gérés et la date de la
-            demande. Ces informations servent uniquement à étudier ta demande et à te recontacter au
-            sujet de la bêta : elles ne sont ni vendues, ni partagées, ni utilisées pour de la
-            prospection sans ton accord. Seule l&apos;équipe {BRAND_NAME} y a accès. Elles sont
-            conservées 12 mois au plus après notre dernier échange, puis supprimées ; tu peux en
-            demander la suppression à tout moment en nous contactant.
-          </p>
-        </section>
-
         <section>
           <h2 className="text-lg font-semibold">Paiement</h2>
           <p className="mt-2 text-muted">

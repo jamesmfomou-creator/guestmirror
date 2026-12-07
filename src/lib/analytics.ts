@@ -230,14 +230,6 @@ export const ANALYTICS_EVENTS = [
   "listing_preview_toggled",
   "listing_preview_cta_clicked",
   "listing_preview_unavailable",
-  // GuestMirror Pro private beta (2026-12): Pro card / paywall link clicked,
-  // request form shown, request stored (no email in the event), or refused.
-  // property_count is the range chosen. source: pricing_page | landing |
-  // paywall | espace.
-  "pro_offer_clicked",
-  "pro_access_form_viewed",
-  "pro_access_requested",
-  "pro_access_request_failed",
 ] as const;
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
