@@ -34,8 +34,13 @@ export const EXPERIMENT_FREEZE = {
   active: true,
   /** Tag added to every client analytics event while active. */
   id: "paywall_plan_2026_12",
-  /** Start of the measured period (dashboard comparison window). Set to the real activation time on deploy. */
-  startsAt: "2026-12-07T00:00:00+01:00",
+  /**
+   * Start of the measured period: the paywall plan went live on guestmirror.fr
+   * on 2026-12-07 at ~16:00:15 Paris (deployment of merge 81b087d, created
+   * 15:59:48, build 25 s). First full minute after it; 7 days end on
+   * 2026-12-14 16:01 Paris. Nothing switches the experiment off then.
+   */
+  startsAt: "2026-12-07T16:01:00+01:00",
   ab: "B",
   paywall: "v2_plan",
   loader: "immersive",
