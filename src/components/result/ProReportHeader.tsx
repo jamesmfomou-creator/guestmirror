@@ -79,7 +79,7 @@ export function ProReportHeader(p: ProReportHeaderProps) {
               <span className="inline-flex items-center rounded-full bg-foreground px-2.5 py-0.5 text-[12px] font-semibold text-background" data-pro-platform>
                 {p.platformLabel}
               </span>
-              <span className="text-[12.5px] font-medium text-muted">Rapport Conciergerie</span>
+              <span className="text-[12.5px] font-medium text-muted">Rapport GuestMirror Pro</span>
             </p>
             {p.propertyName && <p className="mt-1.5 text-[16px] font-semibold leading-snug text-foreground">{p.propertyName}</p>}
             {p.listingTitle && p.listingTitle !== p.propertyName && <p className="mt-0.5 line-clamp-2 text-[13.5px] text-muted">« {p.listingTitle} »</p>}
