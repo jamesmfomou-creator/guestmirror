@@ -33,6 +33,13 @@ export async function storeImage(
   return path;
 }
 
+/** Removes stored images (B2B clean-up after a failed attempt). No-op without Supabase. */
+export async function removeStoredImages(paths: string[]): Promise<void> {
+  if (!SUPABASE_CONFIGURED || paths.length === 0) return;
+  const { error } = await getSupabaseAdmin()!.storage.from(BUCKET).remove(paths);
+  if (error) throw new Error(error.message);
+}
+
 export async function resolveImageUrl(pathOrUrl: string): Promise<string> {
   if (pathOrUrl.startsWith("data:") || pathOrUrl.startsWith("http") || pathOrUrl.startsWith("/")) {
     return pathOrUrl;

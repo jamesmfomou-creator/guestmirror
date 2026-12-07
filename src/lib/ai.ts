@@ -11,10 +11,13 @@ import { AnalysisInput, AnalysisResult } from "@/lib/types";
 import { DEMO_MODE } from "@/lib/env";
 import { DEMO_RESULT } from "@/lib/demo-data";
 import { BRAND_NAME } from "@/lib/brand";
-import { AIRBNB_TITLE_MAX_LENGTH, sanitizeAirbnbTitles, titleCharCount } from "@/lib/titles";
+import { AIRBNB_TITLE_MAX_LENGTH, sanitizeAirbnbTitles, sanitizeTitles, titleCharCount } from "@/lib/titles";
+import { PLATFORM_CRITERIA, platformSystemPrompt, type AnalysisPlatform } from "@/lib/platformCriteria";
 import { ABSENCE_GUARD_MODE, applyAbsenceGuard, coveragePromptBlock, screenshotCoverage, type PhotoCoverage } from "@/lib/photoCoverage";
 import { aiResultSchema, describeShapeIssues } from "@/lib/resultShape";
-import { describeMalformation, repairLeakedToolInput, type RepairResult } from "@/lib/aiRepair";
+import { PRO_SCHEMA_PROPERTIES, proPromptBlock } from "@/lib/proRules";
+import { AiBudgetError, maxCallCostUsd, pricesFromEnv, type AiBudget, type BudgetHandle } from "@/lib/aiBudget";
+import { describeMalformation, repairLeakedToolInput, type RepairOptions, type RepairResult } from "@/lib/aiRepair";
 
 export class AnalysisError extends Error {
   code: string;
@@ -78,7 +81,7 @@ export type ResponseValidation =
   | { ok: true; input: Partial<AnalysisResult>; repair: RepairStatus; repairedFields?: string[] }
   | { ok: false; code: string; reason: string; repair: RepairStatus; repairReason?: string; diagnostics?: Record<string, unknown> };
 
-export function validateAiResponse(response: Anthropic.Message): ResponseValidation {
+export function validateAiResponse(response: Anthropic.Message, options: RepairOptions = {}): ResponseValidation {
   const notAttempted = { repair: "not_attempted" as const };
   if (response.stop_reason === "max_tokens") {
     return { ok: false, code: "ai_truncated_response", reason: "stop_reason=max_tokens", ...notAttempted };
@@ -102,7 +105,7 @@ export function validateAiResponse(response: Anthropic.Message): ResponseValidat
   // content back in place when that is unambiguous, then run exactly the
   // same checks as for any response. Refused or not needed: the original
   // input goes through the checks unchanged.
-  const repair = repairLeakedToolInput(toolUse.input);
+  const repair = repairLeakedToolInput(toolUse.input, options);
   const input = (repair.status === "repaired" ? repair.input : toolUse.input) as Partial<AnalysisResult>;
   const fail = (code: string, reason: string): ResponseValidation => ({
     ok: false,
@@ -531,6 +534,17 @@ const APP_MAX_RETRIES = 1;
 const MAX_OUTPUT_TOKENS = 10_000;
 
 let anthropicClient: Anthropic | null = null;
+// Budgeted (B2B) calls: no SDK-level retry. A retried request runs under the
+// SAME budget reservation, and a request that timed out on our side may still
+// have been completed and billed: every retry must reserve its own budget,
+// which the B2B engine does (transient errors are requeued, lib/b2b/engine.ts).
+let budgetedClient: Anthropic | null = null;
+function getBudgetedClient() {
+  if (!budgetedClient) {
+    budgetedClient = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: AI_TIMEOUT_MS, maxRetries: 0 });
+  }
+  return budgetedClient;
+}
 function getClient() {
   if (!anthropicClient) {
     anthropicClient = new Anthropic({
@@ -569,6 +583,37 @@ export interface AnalyzeListingParams {
   // Which photos the model receives (lib/photoCoverage.ts). Absent = treated
   // as screenshots of unknown completeness (compare, benchmark, old callers).
   photoCoverage?: PhotoCoverage | null;
+  // B2B only (lib/platformCriteria.ts). Absent or "airbnb" = the historical
+  // Airbnb request, byte for byte (every B2C caller).
+  platform?: AnalysisPlatform | null;
+  // Where extractedListingText comes from. Absent or "link" = read from the
+  // listing page (B2C wording); "manual" = typed by the owner (B2B import).
+  textSource?: "link" | "manual" | null;
+  // B2B (Conciergerie) report: lib/proRules.ts rules and schema field,
+  // pro-only response repair, titles never cut (lib/proQuality.ts filters
+  // them). Absent = the historical request, byte for byte (every B2C caller).
+  pro?: boolean;
+  // B2B: every model call (retry included) first reserves its maximum cost
+  // in the database ledger (lib/aiBudget.ts); no reservation, no call.
+  // Absent = no budget check (every B2C caller, unchanged).
+  budget?: AiBudget | null;
+}
+
+/** The result schema with the platform's title limit (Airbnb B2C: RESULT_SCHEMA itself), plus the pro field for B2B. */
+function resultSchemaFor(platform: AnalysisPlatform, strict: boolean, pro = false): unknown {
+  const base = strict ? STRICT_RESULT_SCHEMA : RESULT_SCHEMA;
+  if (platform === "airbnb" && !pro) return base;
+  const max = PLATFORM_CRITERIA[platform].titleMaxLength;
+  const copy = JSON.parse(JSON.stringify(base));
+  if (pro) {
+    const extra = strict ? (toStrictSchema(PRO_SCHEMA_PROPERTIES) as Record<string, unknown>) : JSON.parse(JSON.stringify(PRO_SCHEMA_PROPERTIES));
+    Object.assign(copy.properties, extra);
+    copy.required = [...copy.required, ...Object.keys(PRO_SCHEMA_PROPERTIES)];
+  }
+  if (platform === "airbnb") return copy;
+  const item = copy.properties.title_analysis.properties.suggested_titles.items;
+  if (!strict) item.maxLength = max;
+  return copy;
 }
 
 // Everything about the request that an experiment may vary. Production uses
@@ -601,9 +646,11 @@ export const PRODUCTION_REQUEST_OPTIONS: AnalysisRequestOptions = {
 };
 
 export function buildAnalysisRequest(
-  params: Pick<AnalyzeListingParams, "images" | "input" | "extractedListingText" | "photoCoverage">,
+  params: Pick<AnalyzeListingParams, "images" | "input" | "extractedListingText" | "photoCoverage" | "platform" | "textSource" | "pro">,
   options: AnalysisRequestOptions = PRODUCTION_REQUEST_OPTIONS
 ): Anthropic.MessageCreateParamsNonStreaming {
+  const platform: AnalysisPlatform = params.platform ?? "airbnb";
+  const manualText = params.textSource === "manual";
   const contextLines = [
     params.input.listing_url ? `Lien de l'annonce : ${params.input.listing_url}` : null,
     params.input.city ? `Ville / destination : ${params.input.city}` : null,
@@ -611,10 +658,14 @@ export function buildAnalysisRequest(
     params.input.guest_capacity ? `Nombre de voyageurs : ${params.input.guest_capacity}` : null,
     params.input.nightly_price ? `Prix moyen par nuit : ${params.input.nightly_price}` : null,
     params.extractedListingText?.title
-      ? `Titre actuel de l'annonce (récupéré automatiquement depuis le lien) : ${params.extractedListingText.title}`
+      ? manualText
+        ? `Titre actuel de l'annonce (copié par le propriétaire depuis ${PLATFORM_CRITERIA[platform].label}) : ${params.extractedListingText.title}`
+        : `Titre actuel de l'annonce (récupéré automatiquement depuis le lien) : ${params.extractedListingText.title}`
       : null,
     params.extractedListingText?.description
-      ? `Description actuelle de l'annonce (récupérée automatiquement depuis le lien) : ${params.extractedListingText.description}`
+      ? manualText
+        ? `Description actuelle de l'annonce (copiée par le propriétaire depuis ${PLATFORM_CRITERIA[platform].label}) : ${params.extractedListingText.description}`
+        : `Description actuelle de l'annonce (récupérée automatiquement depuis le lien) : ${params.extractedListingText.description}`
       : null,
     // Structured, authoritative -- never a visual guess. See the FIABILITÉ
     // FACTUELLE rules above: these must be used in priority over any
@@ -645,15 +696,18 @@ export function buildAnalysisRequest(
     ),
   ];
 
+  const system = params.pro
+    ? `${platformSystemPrompt(SYSTEM_PROMPT, platform)}\n\n${proPromptBlock(platform)}`
+    : platformSystemPrompt(SYSTEM_PROMPT, platform);
   return {
     model: options.model,
     max_tokens: MAX_OUTPUT_TOKENS,
-    system: options.systemSuffix ? `${SYSTEM_PROMPT}\n\n${options.systemSuffix}` : SYSTEM_PROMPT,
+    system: options.systemSuffix ? `${system}\n\n${options.systemSuffix}` : system,
     tools: [
       {
         name: ANALYSIS_TOOL_NAME,
         description: `Soumet le résultat structuré de l'analyse ${BRAND_NAME}.`,
-        input_schema: (options.strict ? STRICT_RESULT_SCHEMA : RESULT_SCHEMA) as Anthropic.Tool["input_schema"],
+        input_schema: resultSchemaFor(platform, options.strict, params.pro === true) as Anthropic.Tool["input_schema"],
         ...(options.strict ? { strict: true } : {}),
       },
     ],
@@ -709,10 +763,25 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
   const attemptOutcomes: string[] = [];
   for (let attempt = 0; attempt <= APP_MAX_RETRIES; attempt++) {
     const aiStartedAt = Date.now();
+    let budgetHandle: BudgetHandle | null = null;
+    if (params.budget) {
+      try {
+        budgetHandle = await params.budget.reserve(maxCallCostUsd(request, pricesFromEnv()), params.attemptId ?? "none");
+      } catch (err) {
+        const raw = err instanceof AiBudgetError ? err.code : (err as { code?: unknown })?.code;
+        const code = raw === "ai_budget_exhausted" ? "ai_budget_exhausted" : "ai_budget_unavailable"; // anything else: cannot verify, no call
+        console.error(`[ai] no model call: ${code} ${logTag} retry_count=${attempt}:`, err instanceof Error ? err.message : err);
+        const error = new AnalysisError("L'analyse n'a pas pu être réalisée pour le moment. Réessaie dans quelques instants.", code);
+        if (attemptOutcomes.length > 0) error.attemptOutcomes = [...attemptOutcomes, code];
+        throw error;
+      }
+    }
     let response: Anthropic.Message;
     try {
-      response = await getClient().messages.create(request);
+      response = await (params.budget ? getBudgetedClient() : getClient()).messages.create(request);
     } catch (err) {
+      // Unknown whether it was billed: the full reservation stays counted.
+      if (budgetHandle) await params.budget!.settle(budgetHandle, null);
       // SDK-level failures (network/5xx/timeout/auth/rate-limit) already
       // got the SDK's own AI_MAX_RETRIES retry internally -- never retried
       // again here, regardless of which loop iteration this is.
@@ -730,11 +799,14 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
     }
 
     const parsingStartedAt = Date.now();
-    const validation = validateAiResponse(response);
+    const validation = validateAiResponse(response, params.pro ? { pro: true } : {});
     const parsingDurationMs = Date.now() - parsingStartedAt;
     const toolUsePresent = response.content.some((b) => b.type === "tool_use");
     const outcome = attemptOutcome(validation);
     attemptOutcomes.push(outcome);
+    if (budgetHandle) {
+      await params.budget!.settle(budgetHandle, { inputTokens: response.usage?.input_tokens ?? null, outputTokens: response.usage?.output_tokens ?? null, outcome });
+    }
 
     // Section 2's required per-attempt diagnostic line -- model, token
     // usage, stop_reason, tool_use presence, response size, parse/validation
@@ -806,7 +878,12 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
     // an uncategorized "unknown" 500 well after a successful AI response.
     let cleanTitles: string[] = [];
     try {
-      cleanTitles = sanitizeAirbnbTitles(rawTitles);
+      cleanTitles = params.pro
+        ? // B2B: never cut; lib/proQuality.ts drops a title out of the platform's bounds.
+          rawTitles.filter((t): t is string => typeof t === "string")
+        : params.platform && params.platform !== "airbnb"
+          ? sanitizeTitles(rawTitles, PLATFORM_CRITERIA[params.platform].titleMaxLength)
+          : sanitizeAirbnbTitles(rawTitles);
       console.log(
         `[ai] generated_title_length raw=${JSON.stringify(rawTitles.map((t) => (typeof t === "string" ? titleCharCount(t) : null)))} final=${JSON.stringify(cleanTitles.map(titleCharCount))} dropped=${rawTitles.length - cleanTitles.length}`
       );
@@ -817,6 +894,8 @@ export async function analyzeListing(params: AnalyzeListingParams): Promise<{
     return {
       result: {
         ...(input as AnalysisResult),
+        // Read by the report to show the platform's own limits and wording.
+        ...(params.platform && params.platform !== "airbnb" ? { listing_platform: params.platform } : {}),
         disclaimer: DISCLAIMER,
         title_analysis: {
           current_title: input.title_analysis?.current_title ?? "",

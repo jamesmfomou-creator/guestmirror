@@ -13,6 +13,13 @@ import { PRICING_VERSION } from "@/lib/plans";
  * incoming event names against the exact same list -- one source of truth.
  */
 export const ANALYTICS_EVENTS = [
+  // B2B v1 dashboard (/espace/logements). Server-side b2b_* events (property
+  // added, batch created, item completed...) are written by lib/b2b/runtime.ts.
+  "b2b_dashboard_viewed",
+  "b2b_batch_started",
+  "b2b_batch_finished",
+  "b2b_header_add_clicked",
+  "b2b_report_back_clicked",
   // Core funnel: landing -> payment.
   "landing_view",
   "cta_test_clicked",

@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import { isLandingPath } from "@/lib/landingPath";
 import { Logo } from "./Logo";
+
+// The query string never changes without a navigation (which re-renders).
+const noSubscribe = () => () => {};
 
 // Floating glass bar. On the landing page the links scroll to its sections;
 // elsewhere they go to the matching pages.
@@ -16,6 +19,15 @@ export function Header() {
   // Not `pathname === "/"`: an ISR regeneration of the landing renders it as
   // "/index" on the server (lib/landingPath.ts), which broke hydration.
   const onLanding = isLandingPath(pathname);
+  // Professional space (B2B, Conciergerie only): portfolio navigation and a
+  // portfolio action instead of the B2C "Tester mon annonce". Pathname only,
+  // so every other page renders exactly as before.
+  // A report opened from the portfolio (/result/<id>?from=logements, set by
+  // the portfolio links only) keeps the portfolio navigation. Read on the
+  // client only (server snapshot ""): the server render is the usual one.
+  const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
+  const fromPortfolio = Boolean(pathname?.startsWith("/result/")) && new URLSearchParams(search).get("from") === "logements";
+  const onPortfolio = (pathname?.startsWith("/espace/logements") ?? false) || fromPortfolio;
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -27,7 +39,12 @@ export function Header() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const links = onLanding
+  const links = onPortfolio
+    ? [
+        { href: "/espace/logements", label: "Mes logements" },
+        { href: "/espace", label: "Mon espace", wide: true },
+      ]
+    : onLanding
     ? [
         { href: "#methode", label: "Méthode" },
         { href: "#exemple", label: "Exemple" },
@@ -64,6 +81,19 @@ export function Header() {
               {l.label}
             </Link>
           ))}
+          {onPortfolio ? (
+            // Plain <a>: a same-page hash change fires "hashchange", which the
+            // dashboard listens to (next/link would not).
+            <a
+              href="/espace/logements#ajouter"
+              onClick={() => track("b2b_header_add_clicked", {})}
+              className="btn-ink group ml-2 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-[13.5px] font-medium transition-colors max-sm:py-2 max-[374px]:ml-0 max-[374px]:px-3 max-[374px]:text-[12.5px]"
+              data-header-portfolio-cta
+            >
+              <Plus size={14} aria-hidden className="max-[374px]:hidden" />
+              Ajouter des logements
+            </a>
+          ) : (
           <Link
             href="/analyze"
             onClick={() => track("cta_test_clicked", { cta_location: "navbar" })}
@@ -72,6 +102,7 @@ export function Header() {
             Tester mon annonce
             <ArrowRight size={14} className="transition-transform duration-300 group-hover:translate-x-0.5 max-[374px]:hidden" />
           </Link>
+          )}
         </nav>
       </div>
     </header>

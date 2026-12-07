@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { coverageNote } from "@/lib/photoCoverage";
 import { notFound } from "next/navigation";
 import { getAnalysis } from "@/lib/store";
+import { getAnalysisForViewer, isProReport } from "@/lib/b2b/reportPrivacy";
 import { resolveImageUrls } from "@/lib/images";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { verdictFor } from "@/lib/utils";
@@ -47,6 +49,9 @@ import { maskEmail } from "@/lib/access/maskEmail";
 import { EMAIL_CONFIGURED } from "@/lib/env";
 import { buildListingMakeover, listingMakeoverEnabled } from "@/lib/listingMakeover";
 import { ListingMakeover } from "@/components/result/ListingMakeover";
+import { ProReportHeader } from "@/components/result/ProReportHeader";
+import { reportPlatform } from "@/lib/platformCriteria";
+import { getProperty } from "@/lib/b2b/store";
 
 export const metadata: Metadata = {
   title: `Ton ${BRAND_NAME}`,
@@ -66,12 +71,15 @@ export default async function ResultPage({
     checkout?: string;
     offer?: string;
     addon?: string;
+    from?: string;
   }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
 
-  const analysis = await getAnalysis(id);
+  // A Conciergerie report is private to its owner (lib/b2b/reportPrivacy.ts):
+  // for anyone else it does not exist, photos included (no signed URL is made).
+  const analysis = await getAnalysisForViewer(id);
   if (!analysis) notFound();
 
   const images = await resolveImageUrls(analysis.images);
@@ -154,11 +162,26 @@ export default async function ResultPage({
     ? null
     : personalizeResult(analysis.result, analysis.goal, { hasPrevious: Boolean(previous) });
   const report = personal?.result ?? analysis.result;
+
+  // B2B (Conciergerie) report: made from a portfolio property. Its own
+  // header (platform, property, date, what was analysed) and none of the B2C
+  // goal prompt, sharing, re-test or promo blocks. Every B2C report: false.
+  const pro = isProReport(analysis);
+  const property = pro && analysis.property_id && analysis.email ? await getProperty(analysis.property_id, analysis.email).catch(() => null) : null;
   const listingTitle = displayListingTitle(analysis.result);
   const goalMode = personal?.mode ?? null;
 
   return (
     <div className="px-5 pb-24 pt-12 sm:pt-16">
+      {/* B2B: opened from "Mes logements" (?from=logements, set by the
+          dashboard links only). Every other visit renders as before. */}
+      {sp.from === "logements" && (
+        <p className="mx-auto mb-6 max-w-3xl text-[14px] font-semibold" data-portfolio-back>
+          <Link href="/espace/logements" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2 text-foreground hover:border-foreground/30">
+            ← Retour à mes logements
+          </Link>
+        </p>
+      )}
       {unlocked && sp.unlocked === "1" && (
         // Client signal only, once per report and browser (a reopened
         // ?unlocked=1 URL used to count again). Confirmed payments are
@@ -211,6 +234,20 @@ export default async function ResultPage({
       {/* Which listing, which goal. One free result for everyone since
           reveal_v1 (lib/resultVersion.ts): the "Aha" A/B test no longer
           changes this page. */}
+      {pro ? (
+        <ProReportHeader
+          platformLabel={reportPlatform(analysis.result.listing_platform).label}
+          propertyName={property?.name ?? null}
+          listingTitle={listingTitle ?? analysis.result.title_analysis.current_title ?? null}
+          photoUrl={images[0] ?? null}
+          createdAt={analysis.created_at}
+          photoCount={analysis.result.photo_coverage?.sent ?? images.length}
+          descriptionLength={property?.manualDescription ? property.manualDescription.length : null}
+          fromLink={analysis.result.photo_coverage?.source === "airbnb_url" ? { galleryTotal: analysis.result.photo_coverage.galleryTotal } : null}
+          sources={analysis.result.information_sources ?? null}
+          checks={analysis.result.pro_checks ?? null}
+        />
+      ) : (
       <ListingContext
         photoUrl={images[0] ?? null}
         title={listingTitle}
@@ -219,9 +256,10 @@ export default async function ResultPage({
         goalExplanation={personal ? goalExplanation(personal, unlocked) : null}
         coverageNote={coverageNote(analysis.result.photo_coverage)}
       />
+      )}
       {/* No goal given during the onboarding: ask once, discreetly, to the
           browser allowed to change this analysis. Never on the content link. */}
-      {!personal && !incomplete && !isDirectLinkReport(analysis.email) && (
+      {!pro && !personal && !incomplete && !isDirectLinkReport(analysis.email) && (
         <GoalPrompt analysisId={id} serverAllowed={access.verified} />
       )}
 
@@ -346,32 +384,46 @@ export default async function ResultPage({
             // sections, same content, whatever the order.
             switch (section) {
               case "weaknesses":
-                return <StrengthsWeaknesses key={section} result={report} matches={personal?.weaknessMatches} />;
+                return <StrengthsWeaknesses key={section} result={report} matches={personal?.weaknessMatches} pro={pro} />;
               case "cover":
                 return <CoverPhotoImpact key={section} result={report} />;
               case "title":
-                return <TitleSection key={section} result={report} />;
+                return <TitleSection key={section} result={report} pro={pro} />;
               case "description":
-                return <DescriptionSection key={section} result={report} />;
+                return <DescriptionSection key={section} result={report} pro={pro} />;
               case "photos":
-                return <PhotoGrid key={section} result={report} images={images} />;
+                return <PhotoGrid key={section} result={report} images={images} pro={pro} />;
               case "questions":
                 return <GuestQuestions key={section} result={report} />;
             }
           })}
           <ActionPlan result={report} matches={personal?.actionMatches} />
-          {!analysis.city && !analysis.property_type && !analysis.guest_capacity && !analysis.nightly_price && (
-            <OptionalInfoCard analysisId={id} serverAllowed={access.verified} />
+          {pro ? (
+            <div className="mx-auto mt-12 max-w-3xl rounded-[var(--radius-lg)] border border-border bg-card p-5 text-center" data-pro-update>
+              <p className="text-[15px] font-semibold text-foreground">Tu as modifié l&apos;annonce sur {reportPlatform(analysis.result.listing_platform).label} ?</p>
+              <p className="mt-1 text-[13.5px] text-muted">
+                Mets à jour le titre, la description ou les photos du logement dans Mes logements, puis relance une analyse pour mesurer l&apos;effet.
+              </p>
+              <Link href="/espace/logements" className="mt-3 inline-flex items-center rounded-full bg-[#b8522d] px-4 py-2 text-[14px] font-semibold text-white">
+                Ouvrir Mes logements
+              </Link>
+            </div>
+          ) : (
+            <>
+              {!analysis.city && !analysis.property_type && !analysis.guest_capacity && !analysis.nightly_price && (
+                <OptionalInfoCard analysisId={id} serverAllowed={access.verified} />
+              )}
+              {goalMode !== "rescan" && <RescanCTA analysisId={id} />}
+              <ShareCard result={analysis.result} />
+              <DeleteAnalysis analysisId={id} serverAllowed={access.verified} />
+            </>
           )}
-          {goalMode !== "rescan" && <RescanCTA analysisId={id} />}
-          <ShareCard result={analysis.result} />
-          <DeleteAnalysis analysisId={id} serverAllowed={access.verified} />
         </>
       )}
       {/* Owner on a browser that cannot change this report yet (another
           device, or a report older than edit tokens): prove the report's
           email to get "Supprimer" / "Compléter la fiche" back. */}
-      {unlocked && analysis.email && !isDirectLinkReport(analysis.email) && (
+      {!pro && unlocked && analysis.email && !isDirectLinkReport(analysis.email) && (
         <OwnershipVerify analysisId={id} maskedEmail={maskEmail(analysis.email)} serverAllowed={access.verified} />
       )}
 
@@ -415,7 +467,7 @@ export default async function ResultPage({
           unlocked for free, no payment -- once they've seen the full
           report, propose Lifetime as the natural next step. Never shown
           to a real Plus/Lifetime subscriber (nothing to upsell there). */}
-      {unlocked && analysis.promo_code && !isDirectLinkReport(analysis.email) && !access.unlimited && !access.conciergerie && (
+      {!pro && unlocked && analysis.promo_code && !isDirectLinkReport(analysis.email) && !access.unlimited && !access.conciergerie && (
         <div className="mx-auto mt-10 max-w-xl rounded-2xl border border-accent/30 bg-accent-soft px-5 py-4 text-center">
           <p className="text-sm font-medium text-accent-hover">
             🎁 Cette analyse t&apos;a été offerte par {BRAND_NAME}.

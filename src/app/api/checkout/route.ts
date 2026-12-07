@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type Stripe from "stripe";
 import { SITE_URL } from "@/lib/env";
-import { getAnalysis } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getStripe } from "@/lib/stripe";
 import { ADDON_PACK, CONCIERGERIE_ON_SALE, OFFERS, PRICING_VERSION, addonPackAvailable, addonPackPriceId, isOfferId, priceIdFor, stripeModeOf, type OfferId } from "@/lib/plans";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   // the plain subscription.
   const wantsAddon = offer === "conciergerie" && parsed.data.addon === true && addonPackAvailable();
 
-  const analysis = await getAnalysis(analysisId);
+  const analysis = await getAnalysisForViewer(analysisId);
   if (!analysis) return json({ error: "Analyse introuvable." }, 404);
   const resultUrl = `/result/${analysisId}`;
 

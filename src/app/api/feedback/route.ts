@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAnalysis } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { createFeedback } from "@/lib/feedback";
 
 const bodySchema = z.object({
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   }
   const data = parsed.data;
 
-  const email = data.analysisId ? (await getAnalysis(data.analysisId))?.email ?? null : null;
+  const email = data.analysisId ? (await getAnalysisForViewer(data.analysisId))?.email ?? null : null;
 
   await createFeedback({
     analysisId: data.analysisId ?? null,

@@ -282,3 +282,59 @@ describe("describeMalformation logs names, never content", () => {
     expect(JSON.stringify(d)).not.toMatch(/Texte privé|52/);
   });
 });
+
+// Staging run 2026-12-01 (Abritel): tool input keys action_plan,
+// description_analysis, first_hesitation, five_second_scores,
+// guest_questions only (alphabetical generation), guest_questions an
+// unparseable JSON-like text, overall_score absent. Hypothesis repaired
+// here: the rest of the object was written inside that string.
+function spill(input: Record<string, unknown>, closed: boolean): Record<string, unknown> {
+  const before = ["action_plan", "description_analysis", "first_hesitation", "five_second_scores"];
+  const after = Object.keys(input).filter((k) => !before.includes(k) && k !== "guest_questions").sort();
+  const rest = after.map((k) => `${JSON.stringify(k)}: ${JSON.stringify(input[k])}`).join(", ");
+  const out: Record<string, unknown> = {};
+  for (const k of before) out[k] = input[k];
+  out.guest_questions = `${JSON.stringify(input.guest_questions)}, ${rest}${closed ? "}" : ""}`;
+  return out;
+}
+
+describe("spilled object: the rest of the response written inside one field", () => {
+  it("puts every value back (object closed or not), then the normal gate accepts it", () => {
+    for (const closed of [false, true]) {
+      expect(repairLeakedToolInput(spill(VALID, closed))).toMatchObject({ status: "refused_missing" }); // B2C: unchanged
+      const r = repairLeakedToolInput(spill(VALID, closed), { pro: true });
+      expect(r.status).toBe("repaired");
+      if (r.status !== "repaired") continue;
+      expect(r.input).toEqual(VALID);
+      expect(r.fields).toContain("guest_questions");
+      expect(r.fields).toContain("overall_score");
+      const v = validateAiResponse(message(spill(VALID, closed)), { pro: true });
+      expect(v.ok).toBe(true);
+    }
+  });
+
+  it("never invents a score: a spill without overall_score is still rejected", () => {
+    const noScore = omit(VALID, "overall_score");
+    const v = validateAiResponse(message(spill(noScore, false)), { pro: true });
+    expect(v.ok).toBe(false);
+    if (!v.ok) expect(v.code).toBe("ai_schema_mismatch");
+  });
+
+  it("refuses a spilled key the input already has (never picks one of two values)", () => {
+    const s = spill(VALID, false);
+    s.summary = "autre résumé";
+    expect(repairLeakedToolInput(s, { pro: true })).toMatchObject({ status: "refused_ambiguous", reason: "spill_collision:summary" });
+  });
+
+  it("refuses unknown keys, wrong types and text that is still not JSON", () => {
+    const s1 = spill(VALID, false);
+    s1.guest_questions = `${s1.guest_questions as string}, "bonus": 1`;
+    expect(repairLeakedToolInput(s1, { pro: true })).toMatchObject({ status: "refused_ambiguous", reason: "spill_unknown_key:guest_questions" });
+    const s2 = spill(VALID, false);
+    s2.guest_questions = (s2.guest_questions as string).replace(`"overall_score": ${VALID.overall_score}`, `"overall_score": "${VALID.overall_score}"`);
+    expect(repairLeakedToolInput(s2, { pro: true })).toMatchObject({ status: "refused_ambiguous", reason: "spill_wrong_type:overall_score" });
+    const s3 = spill(VALID, false);
+    s3.guest_questions = (s3.guest_questions as string).slice(0, -40);
+    expect(repairLeakedToolInput(s3, { pro: true })).toMatchObject({ status: "refused_missing", reason: "invalid_json:guest_questions" });
+  });
+});

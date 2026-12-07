@@ -1,0 +1,232 @@
+{
+  "scores": {
+    "title": 60,
+    "photos": 48,
+    "cover_photo": 45,
+    "description": 58,
+    "offer_clarity": 50,
+    "traveler_confidence": 45,
+    "visual_attractiveness": 60
+  },
+  "summary": "Je comprends qu'il s'agit d'un appartement avec un séjour cosy, une terrasse extérieure avec coin repas, et une cuisine équipée en bois foncé. Le lien entre les trois photos et le fait que ce soit le même logement à Argelès-sur-Mer n'est pas évident en quelques secondes.",
+  "strengths": [
+    {
+      "title": "Un séjour lumineux et chaleureux (photo n°1)",
+      "explanation": "La photo n°1 montre un salon avec une grande fenêtre, de la lumière naturelle et une décoration soignée (coussins, lampe, cadres), ce qui correspond à la mention 'séjour lumineux' du texte et donne une impression cosy."
+    },
+    {
+      "title": "Un espace extérieur convivial (photo n°2)",
+      "explanation": "La photo n°2 montre une grande terrasse couverte par une pergola, avec une table et des chaises pour plusieurs personnes, ce qui illustre bien l'atout 'terrasse couverte' mis en avant dans le titre et la description."
+    },
+    {
+      "title": "Informations pratiques présentes dans le texte",
+      "explanation": "La description donne des informations concrètes utiles au voyageur : surface, distance à la plage, composition des couchages, parking gratuit et horaire d'arrivée."
+    }
+  ],
+  "disclaimer": "GuestMirror est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.",
+  "pro_checks": {
+    "masked": [
+      {
+        "title": "Aucune des 3 photos ne montre la chambre ni le séjour dans son ensemble",
+        "reason": "elle dit que « salon » n'apparait sur aucune photo, alors que la photo n°1 en montre",
+        "section": "weaknesses"
+      }
+    ],
+    "version": 2,
+    "warnings": [],
+    "description": {
+      "register": "ok",
+      "unverifiedTerms": [],
+      "unverifiedNumbers": []
+    },
+    "titleReviews": [],
+    "droppedIssues": 0,
+    "droppedTitles": 0,
+    "contradictions": [
+      {
+        "field": "weaknesses[3]",
+        "photo": 1,
+        "element": "salon"
+      }
+    ],
+    "descriptionReady": true,
+    "assertiveAiImageClaims": 0
+  },
+  "weaknesses": [
+    {
+      "title": "Les trois photos ne racontent pas une histoire cohérente",
+      "severity": "high",
+      "explanation": "La photo n°1 (salon beige minimaliste), la photo n°2 (grande terrasse avec pergola et jardin) et la photo n°3 (cuisine en bois foncé très classique) ont des styles décoratifs et des ambiances très différents. En quelques secondes, j'ai du mal à me représenter un logement unique et cohérent.",
+      "recommendation": "Vérifie que ces trois photos appartiennent bien au même appartement avant publication, et si c'est le cas, ajoute dans la galerie une photo supplémentaire qui fasse le lien visuel entre les espaces (par exemple la vue depuis le séjour vers la terrasse)."
+    },
+    {
+      "title": "La photo n°2 a un rendu qui interroge",
+      "severity": "medium",
+      "explanation": "Le bois de la pergola sur la photo n°2 a un aspect très lisse et la végétation un rendu un peu artificiel, ce qui peut donner l'impression d'une image retouchée ou générée plutôt que d'une vraie photo du logement.",
+      "recommendation": "Vérifie que cette photo montre bien la terrasse réelle de l'appartement (pas une image d'illustration ou de catalogue), et si besoin remplace-la par une photo prise directement sur place."
+    },
+    {
+      "title": "Le lien entre le titre et les photos n'est pas confirmé",
+      "severity": "medium",
+      "explanation": "Le titre et la description mentionnent une 'terrasse couverte', mais je ne peux pas confirmer avec certitude que la pergola en bois de la photo n°2 est cette même terrasse couverte évoquée dans le texte.",
+      "recommendation": "Si la photo n°2 montre bien la terrasse de l'annonce, indique-le clairement dans la légende de la photo pour lever le doute."
+    }
+  ],
+  "action_plan": [
+    "Vérifier que les 3 photos (salon, terrasse, cuisine) appartiennent bien toutes à l'appartement Les Terrasses avant publication.",
+    "Confirmer l'authenticité de la photo n°2 (terrasse) qui présente un rendu très lisse.",
+    "Compléter la galerie avec une photo de la chambre et une vue d'ensemble du séjour si elles ne sont pas déjà présentes ailleurs.",
+    "Demander à Booking.com de préciser, si possible, le nombre exact de chambres fermées et le caractère privé ou partagé de la terrasse dans les informations de l'extranet.",
+    "Envisager un nom d'établissement plus descriptif si 'Les Terrasses' au pluriel prête à confusion avec une seule terrasse décrite."
+  ],
+  "listing_title": "Appartement Les Terrasses - Argelès-sur-Mer",
+  "overall_score": 52,
+  "photo_analysis": [
+    {
+      "score": 65,
+      "strengths": [
+        "Belle lumière naturelle entrant par la fenêtre",
+        "Décoration soignée (coussins, cadres, lampe) qui donne une ambiance cosy",
+        "Correspond à la mention 'séjour lumineux' du texte"
+      ],
+      "weaknesses": [
+        "Cadrage très serré sur le canapé qui ne permet pas de voir l'ensemble du séjour",
+        "Premier plan partiellement flou (fauteuil sombre à gauche) qui gêne légèrement la lecture de l'image"
+      ],
+      "image_index": 1,
+      "recommendation": "Photo correcte pour illustrer une ambiance, mais à compléter par un plan plus large du séjour si disponible dans la galerie complète."
+    },
+    {
+      "score": 60,
+      "strengths": [
+        "Montre un bel espace extérieur avec coin repas pour plusieurs personnes",
+        "Illustre l'atout 'terrasse couverte' mentionné dans le titre et la description",
+        "Belle luminosité de journée ensoleillée"
+      ],
+      "weaknesses": [
+        "Rendu très lisse du bois et de la végétation qui peut évoquer une image retouchée ou d'illustration, à vérifier",
+        "L'appartenance de cette terrasse à l'appartement décrit n'est pas confirmée avec certitude"
+      ],
+      "image_index": 2,
+      "recommendation": "À confirmer qu'il s'agit bien de la terrasse réelle du logement avant de la positionner en avant dans la galerie ou en couverture."
+    },
+    {
+      "score": 55,
+      "strengths": [
+        "Cuisine bien équipée avec four, plan de travail et rangements visibles",
+        "Correspond à la mention 'cuisine équipée' du texte"
+      ],
+      "weaknesses": [
+        "Style très classique (bois foncé, carrelage en losanges) qui tranche avec le style plus épuré du salon en photo n°1",
+        "Cadrage frontal un peu froid, sans mise en valeur particulière"
+      ],
+      "image_index": 3,
+      "recommendation": "Photo informative sur l'équipement, mais à associer à d'autres vues de la cuisine sous un angle plus large si possible."
+    }
+  ],
+  "photo_coverage": {
+    "sent": 3,
+    "source": "uploaded_photos",
+    "complete": false,
+    "positions": null,
+    "galleryTotal": null
+  },
+  "title_analysis": {
+    "issues": [
+      "Le nom indique bien le type de logement et la ville, mais 'Les Terrasses' au pluriel contraste avec la description qui ne mentionne qu'une seule terrasse couverte, ce qui peut créer une légère ambiguïté sur ce que recouvre ce nom."
+    ],
+    "current_title": "Appartement Les Terrasses - Argelès-sur-Mer",
+    "suggested_titles": [
+      "Appartement avec terrasse couverte - Argelès-sur-Mer",
+      "Appartement Les Terrasses, proche plage - Argelès-sur-Mer",
+      "Appartement 55 m² avec terrasse - Argelès-sur-Mer"
+    ]
+  },
+  "top_priorities": [
+    {
+      "rank": 1,
+      "score": 90,
+      "title": "Cohérence visuelle entre les photos",
+      "current_issue": "Les trois photos reçues (salon épuré beige, terrasse avec pergola en bois, cuisine en bois foncé très chargée) ont des styles si différents qu'elles ne donnent pas l'impression de montrer le même appartement.",
+      "expected_benefit": "Une galerie cohérente peut rassurer le voyageur sur la réalité du logement et lui donner une vision plus claire de l'ensemble.",
+      "recommended_change": "Vérifie que ces trois photos appartiennent bien à l'appartement Les Terrasses, et organise la galerie pour montrer une progression logique des espaces (séjour, terrasse, cuisine, chambre) avec un style visuel cohérent."
+    },
+    {
+      "rank": 2,
+      "score": 75,
+      "title": "Vérifier l'authenticité de la photo n°2",
+      "current_issue": "La pergola et la végétation de la photo n°2 ont un rendu très lisse qui peut évoquer une image retouchée ou d'illustration plutôt qu'une vraie photo de la terrasse.",
+      "expected_benefit": "Cela peut renforcer la confiance du voyageur envers l'exactitude de ce qui est montré.",
+      "recommended_change": "Confirme que cette photo a bien été prise sur place, et remplace-la si elle provient d'une autre source."
+    },
+    {
+      "rank": 3,
+      "score": 60,
+      "title": "Montrer la chambre et une vue d'ensemble du séjour",
+      "current_issue": "Parmi les 3 photos reçues, la chambre avec lit double et le canapé convertible, pourtant mentionnés dans la description, ne sont pas visibles.",
+      "expected_benefit": "Cela peut aider le voyageur à se projeter plus facilement sur la totalité des couchages proposés.",
+      "recommended_change": "Assure-toi que ces espaces apparaissent tôt dans la galerie complète publiée sur Booking.com."
+    }
+  ],
+  "guest_questions": [
+    "Est-ce que la terrasse sur la photo n°2 est bien celle de cet appartement, et est-elle privée ou partagée ?",
+    "La cuisine en bois foncé de la photo n°3 ressemble-t-elle vraiment à celle décrite comme 'équipée' dans le texte ?",
+    "Le salon de la photo n°1 est-il bien le séjour de 55 m² mentionné, ou une autre pièce ?",
+    "À quoi ressemble la chambre et le canapé convertible, qui ne sont pas visibles parmi ces trois photos ?",
+    "La terrasse est-elle couverte comme indiqué dans le titre, ou ouverte comme elle apparaît sur la photo n°2 ?"
+  ],
+  "first_hesitation": "Les photos sont jolies chacune de leur côté, mais elles me donnent l'impression de regarder trois logements différents, donc je ne sais pas trop à quoi m'attendre en arrivant.",
+  "listing_platform": "booking",
+  "five_second_scores": {
+    "trust": 42,
+    "clarity": 40,
+    "desirability": 55,
+    "visual_impact": 55,
+    "differentiation": 40,
+    "perceived_value": 55
+  },
+  "information_sources": {
+    "visible": [
+      "Photo n°1 : salon avec canapé beige, grande fenêtre, décoration (cadres, lampe)",
+      "Photo n°2 : terrasse couverte par une pergola en bois avec table et chaises pour plusieurs personnes, jardin",
+      "Photo n°3 : cuisine équipée en bois foncé avec four, plan de travail, carrelage en losanges"
+    ],
+    "declared": [
+      "Appartement de 55 m²",
+      "Terrasse couverte",
+      "À 400 m de la plage",
+      "Séjour lumineux, cuisine équipée",
+      "Une chambre avec lit double et un canapé convertible pour deux personnes",
+      "Salle de douche, lave-linge",
+      "Parking privé gratuit",
+      "Arrivée à partir de 15h avec remise des clés sur place"
+    ],
+    "to_confirm": [
+      "Appartenance réelle de la terrasse (photo n°2) à l'appartement décrit",
+      "Caractère privé ou partagé de la terrasse",
+      "Rendu très lisse de la photo n°2, à vérifier qu'il s'agit bien d'une photo réelle du logement",
+      "Présence de la chambre et du canapé convertible dans la galerie complète publiée",
+      "Nombre exact de chambres fermées"
+    ]
+  },
+  "description_analysis": {
+    "issues": [
+      "La description ne précise pas le nombre de chambres au-delà de la chambre avec lit double ; le canapé convertible suggère une pièce de vie supplémentaire mais la configuration exacte (1 chambre + séjour, ou plus) n'est pas totalement explicite.",
+      "Aucune information sur l'accès en transports en commun ou les distances autres que la plage (400 m) n'apparaît dans le texte reçu.",
+      "Le texte ne précise pas si la terrasse est privée ou partagée."
+    ],
+    "missing_information": [
+      "Nombre exact de chambres fermées",
+      "Accès en transports en commun",
+      "Caractère privé ou partagé de la terrasse",
+      "Étage de l'appartement et présence ou non d'ascenseur"
+    ],
+    "improved_description": "Cet appartement de 55 m² se situe à 400 mètres de la plage, à Argelès-sur-Mer. Il comprend un séjour lumineux, une cuisine équipée, une chambre avec lit double, ainsi qu'un canapé convertible pour deux personnes dans le séjour. Une salle de douche et un lave-linge complètent l'équipement.\n\nUne terrasse couverte est associée au logement, ainsi qu'un parking privé gratuit.\n\nL'arrivée se fait à partir de 15h, avec remise des clés directement sur place."
+  },
+  "recommended_photo_order": [
+    1,
+    2,
+    3
+  ],
+  "listing_description_excerpt": "Appartement de 55 m² avec terrasse couverte, à 400 m de la plage. Séjour lumineux, cuisine équipée, une chambre avec lit double et un canapé convertible pour deux personnes. Salle de douche, lave-linge. Parking privé gratuit. Arrivée à partir de 15 h avec remise des clés sur place."
+}

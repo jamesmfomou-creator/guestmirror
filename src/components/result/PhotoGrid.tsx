@@ -2,8 +2,13 @@ import { AnalysisResult } from "@/lib/types";
 import { BRAND_NAME } from "@/lib/brand";
 import { Section } from "./Section";
 import { scoreColor } from "@/lib/utils";
+import { reportPlatform } from "@/lib/platformCriteria";
 
-export function PhotoGrid({ result, images }: { result: AnalysisResult; images: string[] }) {
+/** `pro`: B2B report -- warns when the proposed cover is a photo the analysis doubts (lib/proQuality.ts), and says when the order stays as imported. */
+export function PhotoGrid({ result, images, pro = false }: { result: AnalysisResult; images: string[]; pro?: boolean }) {
+  const coverWarnings = pro ? (result.pro_checks?.warnings ?? []).filter((w) => w.target === "photo_order").map((w) => w.message) : [];
+  const order = result.recommended_photo_order;
+  const unchanged = pro && order.length > 0 && order.every((n, i) => n === i + 1);
   if (images.length === 0) return null;
 
   return (
@@ -46,6 +51,12 @@ export function PhotoGrid({ result, images }: { result: AnalysisResult; images: 
           <p className="text-xs font-medium uppercase tracking-wide text-muted-2">
             Ordre recommandé
           </p>
+          {unchanged && <p className="mt-2 text-[13px] text-muted" data-order-unchanged>Aucun changement d&apos;ordre proposé pour les photos importées.</p>}
+          {coverWarnings.map((m) => (
+            <p key={m} className="mt-2 rounded-xl bg-[#fbeee0] px-3 py-2 text-[13px] font-medium text-[#94531a]" data-cover-warning>
+              {m}
+            </p>
+          ))}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {result.recommended_photo_order.map((idx, i) => (
               <span key={i} className="flex items-center gap-2">
@@ -60,8 +71,8 @@ export function PhotoGrid({ result, images }: { result: AnalysisResult; images: 
           </div>
           <p className="mt-4 text-xs text-muted-2">
             Il s&apos;agit d&apos;une recommandation {BRAND_NAME} visant à rendre la présentation
-            plus claire et attractive — ce n&apos;est pas un ordre officiellement recommandé par
-            Airbnb.
+            plus claire et attractive — ce n&apos;est pas un ordre officiellement recommandé par{" "}
+            {reportPlatform(result.listing_platform).label}.
           </p>
         </div>
       )}

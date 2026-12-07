@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAnalysis, listAnalysesByEmail } from "@/lib/store";
+import { listAnalysesByEmail } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getSubscriptionByEmail } from "@/lib/subscriptions";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { currentIdentity, requestAccessCode } from "@/lib/access/session";
@@ -122,7 +123,7 @@ export async function POST(req: NextRequest) {
     return send(email);
   }
 
-  const analysis = await getAnalysis(body.analysisId);
+  const analysis = await getAnalysisForViewer(body.analysisId);
   if (!analysis?.email) return json({ ok: false, error: "Rapport introuvable." }, 404);
 
   if (body.purpose === "ownership") {

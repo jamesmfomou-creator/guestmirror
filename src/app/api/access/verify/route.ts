@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getAnalysis } from "@/lib/store";
+import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { setAccessCookie, verifyAccessCode } from "@/lib/access/session";
 import { isDirectLinkReport } from "@/lib/contentLink";
 
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
   let email: string;
   if ("analysisId" in parsed.data) {
-    const analysis = await getAnalysis(parsed.data.analysisId);
+    const analysis = await getAnalysisForViewer(parsed.data.analysisId);
     if (!analysis?.email) return NextResponse.json({ ok: false, error: "Rapport introuvable." }, { status: 404, headers: NO_STORE });
     email = analysis.email;
   } else {

@@ -8,6 +8,9 @@ import { OFFERS, formatEur } from "@/lib/plans";
 import { EspaceLogin } from "@/components/account/EspaceLogin";
 import { LogoutButton } from "@/components/account/LogoutButton";
 import { ManageSubscriptionLink } from "@/components/result/ManageSubscriptionLink";
+import { proPlanFor } from "@/lib/b2b/quota";
+import { activityCounts } from "@/lib/b2b/store";
+import { b2bAllowed } from "@/lib/b2b/access";
 
 // Mon espace GuestMirror: the offer, the analyses and the account of the
 // email THIS BROWSER PROVED (6-digit code, lib/access/session.ts). Nothing is
@@ -66,10 +69,14 @@ async function Espace({ email }: { email: string }) {
       return null;
     }),
   ]);
+  // B2B (Conciergerie only): grouped analyses still running on the server.
+  const isPro = proPlanFor(access) !== null && (await b2bAllowed(email));
+  const pending = isPro ? await activityCounts(email).then((c) => c.pending).catch(() => 0) : 0;
 
   return (
     <div className="mt-8 space-y-5">
       <OfferCard access={access} />
+      {isPro && <PortfolioCard pending={pending} />}
       <NewAnalysisCard access={access} />
       <AnalysesCard analyses={analyses} access={access} />
       <section className="card p-5 sm:p-6" aria-labelledby="compte">
@@ -144,6 +151,32 @@ function OfferCard({ access }: { access: ReportAccess }) {
           Voir l&apos;accès à vie et GuestMirror Pro
         </Link>
       )}
+    </section>
+  );
+}
+
+/** B2B v1: shown to Conciergerie accounts only (lib/b2b/quota.ts). */
+function PortfolioCard({ pending }: { pending: number }) {
+  return (
+    <section className="card p-5 sm:p-6" aria-labelledby="logements">
+      <h2 id="logements" className="text-lg font-semibold tracking-tight text-foreground">
+        Mes logements
+      </h2>
+      <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">
+        Ajoute tous tes logements et lance leurs analyses en une fois, avec le suivi de chacun.
+      </p>
+      {pending > 0 && (
+        <p className="mt-3 rounded-2xl bg-accent-soft px-4 py-2.5 text-[14px] font-medium text-foreground" data-pending-analyses>
+          {pending} analyse{pending > 1 ? "s" : ""} en cours : les rapports apparaissent dans « Mes logements » dès qu&apos;ils sont prêts.
+        </p>
+      )}
+      <Link
+        href="/espace/logements"
+        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full border border-border bg-background px-6 py-3 text-[15px] font-semibold text-foreground transition-colors hover:border-accent hover:text-accent-hover sm:w-auto"
+      >
+        Gérer mes logements
+        <ArrowRight aria-hidden size={18} />
+      </Link>
     </section>
   );
 }
