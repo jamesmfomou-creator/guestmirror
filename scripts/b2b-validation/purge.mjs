@@ -30,8 +30,13 @@ const events = (await q(`select count(*)::int n from analytics_events where emai
 console.log(JSON.stringify({ email, properties: props.length, reports: analyses.length, storageFiles: files.length, batches: batches.length, analyticsEvents: events }, null, 1));
 if (!DELETE) { console.log("Dry run: nothing deleted. Re-run with --delete."); await db.end(); process.exit(0); }
 
-for (let i = 0; i < files.length; i += 100) {
-  const { error } = await storage.remove(files.slice(i, i + 100));
+// Files shared with a report of another account are never removed (content-addressed photos are per owner,
+// but the check costs nothing): only files no other analysis references.
+const sharedRows = await q(`select distinct i.storage_path from analysis_images i join analyses a on a.id = i.analysis_id where i.storage_path = any($1) and a.email <> $2`, [files, email]);
+const shared = new Set(sharedRows.map((r) => r.storage_path));
+const removable = [...new Set(files)].filter((f) => f && !f.startsWith("data:") && !shared.has(f));
+for (let i = 0; i < removable.length; i += 100) {
+  const { error } = await storage.remove(removable.slice(i, i + 100));
   if (error) throw new Error(`storage: ${error.message}`);
 }
 await q("begin");

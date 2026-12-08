@@ -3,8 +3,8 @@ import { DEMO_MODE, SUPABASE_CONFIGURED } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { analyzeListing } from "@/lib/ai";
 import { createAnalysis, findAnalysisByAttemptId } from "@/lib/store";
-import { removeStoredImages, storeImage } from "@/lib/images";
-import { storeAnalysisImages } from "./imageStore";
+import { removeStoredImages, storeAnalysisPhoto } from "@/lib/images";
+import { storeAnalysisPhotos } from "@/lib/photoStore";
 import { applyProQuality } from "@/lib/proQuality";
 import { dbBudget, pricesFromEnv, windowStart, type AiBudget } from "@/lib/aiBudget";
 
@@ -191,8 +191,12 @@ export async function runAnalysis(
   if (itemId && !kept) {
     await store.saveAiResult(itemId, ai.result).catch((err) => console.error(`[b2b] ai result not kept item=${itemId}:`, err instanceof Error ? err.message : err));
   }
-  const tempId = randomUUID();
-  const stored = await storeAnalysisImages({ store: storeImage, remove: removeStoredImages }, tempId, images);
+  // Never rejects (lib/photoStore.ts): a photo that cannot be stored keeps an
+  // empty slot; the report (analysed on every photo) is created as usual.
+  const { paths: stored } = await storeAnalysisPhotos(
+    { store: (i, base64, mediaType) => storeAnalysisPhoto(ownerEmail, i, base64, mediaType) },
+    images
+  );
   // Quality backstop of the pro rules (lib/proQuality.ts), on the fresh or
   // the kept AI answer alike: same input, same result.
   const quality = applyProQuality(ai.result, {

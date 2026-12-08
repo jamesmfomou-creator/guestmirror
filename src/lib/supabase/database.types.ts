@@ -514,6 +514,10 @@ export interface Database {
         Args: { p_owner: string; p_property_ids: string[] };
         Returns: string | null;
       };
+      storage_unreferenced_objects: {
+        Args: { p_min_age_hours: number; p_limit: number };
+        Returns: { name: string; size: number; updated_at: string }[];
+      };
     };
   };
 }

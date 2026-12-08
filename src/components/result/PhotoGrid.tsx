@@ -15,13 +15,20 @@ export function PhotoGrid({ result, images, pro = false }: { result: AnalysisRes
     <Section title="Tes photos" subtitle="Chaque photo évaluée individuellement.">
       <div className="grid gap-5 sm:grid-cols-2">
         {result.photo_analysis.map((p) => {
+          // Beyond the photos of this report: nothing to show. An empty slot
+          // ("") is a photo the AI analysed but whose display copy could not be
+          // stored (lib/photoStore.ts): its review stays, without the image.
+          if (p.image_index < 1 || p.image_index > images.length) return null;
           const src = images[p.image_index - 1];
-          if (!src) return null;
           return (
             <div key={p.image_index} className="card overflow-hidden">
               <div className="relative aspect-[4/3]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt={`Photo ${p.image_index}`} className="h-full w-full object-cover" />
+                {src ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={src} alt={`Photo ${p.image_index}`} className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-background-alt text-sm text-muted">Photo non disponible</div>
+                )}
                 <span
                   className="absolute top-3 left-3 rounded-full px-2.5 py-1 text-xs font-semibold text-white shadow"
                   style={{ background: scoreColor(p.score) }}

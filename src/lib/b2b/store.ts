@@ -189,7 +189,7 @@ export async function lastAnalyses(propertyIds: string[]): Promise<Record<string
   if (ids.length) {
     const { data: imgs } = await db().from("analysis_images").select("analysis_id, storage_path, position").in("analysis_id", ids).order("position");
     const first = new Map<string, string>();
-    for (const i of imgs ?? []) if (!first.has(String(i.analysis_id))) first.set(String(i.analysis_id), String(i.storage_path));
+    for (const i of imgs ?? []) if (i.storage_path && !first.has(String(i.analysis_id))) first.set(String(i.analysis_id), String(i.storage_path));
     for (const a of Object.values(out)) a.imagePath = first.get(a.analysisId) ?? null;
   }
   return out;

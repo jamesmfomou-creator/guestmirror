@@ -8,7 +8,8 @@ import {
   ownsAttempt,
   recordAnalysisServerEvent,
 } from "@/lib/analysisAttempts";
-import { storeImage } from "@/lib/images";
+import { storeAnalysisPhoto } from "@/lib/images";
+import { storeAnalysisPhotos } from "@/lib/photoStore";
 import { DEMO_MODE } from "@/lib/env";
 import { DEMO_IMAGES, DEMO_RESULT, DEMO_RESULT_AFTER } from "@/lib/demo-data";
 import { extractAirbnbListing, downloadImageAsBase64 } from "@/lib/airbnbExtract";
@@ -395,14 +396,19 @@ export async function POST(req: NextRequest) {
       return r;
     });
 
+    // Never rejects (lib/photoStore.ts): a photo that cannot be stored keeps
+    // an empty slot and the analysis goes on -- the AI receives every photo
+    // whatever happens to the display copy.
     const storageStartedAt = Date.now();
-    const tempId = crypto.randomUUID();
     let imageStorageDurationMs = 0;
-    const storagePromise = Promise.all(
-      effectiveImages.map((img, i) => storeImage(tempId, i, img.base64, img.mediaType))
+    let photosNotStored = 0;
+    const storagePromise = storeAnalysisPhotos(
+      { store: (i, base64, mediaType) => storeAnalysisPhoto(data.email, i, base64, mediaType) },
+      effectiveImages
     ).then((r) => {
       imageStorageDurationMs = Date.now() - storageStartedAt;
-      return r;
+      photosNotStored = r.failed;
+      return r.paths;
     });
 
     let result, aiInputTokens, aiOutputTokens, parsingDurationMs, retryCount, stopReason, model, attemptOutcomes, absenceClaimsHedged;
@@ -422,7 +428,7 @@ export async function POST(req: NextRequest) {
         err
       );
     }
-    console.log(`[analyze] image storage duration_ms=${imageStorageDurationMs} count=${storedImages.length} ${attemptTag}`);
+    console.log(`[analyze] image storage duration_ms=${imageStorageDurationMs} count=${storedImages.length} not_stored=${photosNotStored} ${attemptTag}`);
 
     // The listing's own title, as read from the Airbnb page (link
     // submissions), kept with the report so the result page can say which
