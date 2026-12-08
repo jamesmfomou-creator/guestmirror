@@ -16,6 +16,9 @@ Bucket unique `listing-screenshots` (privé, accès par URL signée seulement).
 - **Balayage horaire** (tâche planifiée, minute 17) : supprime, par l'API Storage, les fichiers que plus aucun
   rapport ni logement Pro ne référence **depuis plus de 24 h** (200 max par passage, double vérification avant
   suppression). Nécessite la migration `0022_storage_sweep.sql` ; sans elle, ne fait rien.
+  **Sans concurrence possible** : il ne touche qu'aux fichiers qu'aucune analyse ne peut plus jamais référencer
+  (anciennes adresses aléatoires, photos de logements Pro, fichiers illisibles). Les photos partagées
+  `u/<compte>/<empreinte>.jpg` ne sont jamais supprimées automatiquement.
 - Les photos importées des logements Pro (`properties/…`) gardent leur qualité (elles repartent à l'IA).
 
 ## Nettoyage ponctuel (`scripts/storage/cleanup.mjs`)
@@ -31,3 +34,11 @@ après validation).
 1. Migration `0022_storage_sweep.sql` (SQL editor) — additive, rollback en tête.
 2. `node scripts/storage/cleanup.mjs prod apply --confirm-prod` puis `verify`.
 3. Fusion de la branche et déploiement.
+
+## Historique
+
+- 8/12/2026 : nettoyage production appliqué (306 orphelins + 676 doublons, 951,6 → 762,6 Mo, 0 nouvelle
+  référence cassée) ; déploiement `e366042`.
+- Recompression des anciennes photos (`scripts/storage/recompress.mjs`, mêmes adresses, sauvegarde des
+  originaux, retour arrière octet pour octet) : essai TEST OK (PSNR médian 38,9 dB, rapports gratuit / payant /
+  Pro et PDF vérifiés) ; production estimée 762,6 → ~445 Mo.
