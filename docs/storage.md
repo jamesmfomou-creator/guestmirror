@@ -41,4 +41,10 @@ après validation).
   référence cassée) ; déploiement `e366042`.
 - Recompression des anciennes photos (`scripts/storage/recompress.mjs`, mêmes adresses, sauvegarde des
   originaux, retour arrière octet pour octet) : essai TEST OK (PSNR médian 38,9 dB, rapports gratuit / payant /
-  Pro et PDF vérifiés) ; production estimée 762,6 → ~445 Mo.
+  Pro et PDF vérifiés).
+- 8/12/2026 : recompression production faite par lots de 200 (arrêt automatique sur erreur, 3 essais par envoi,
+  reprise) : 4 106 photos, 760,0 → 436,1 Mo ; 20 gardées telles quelles (gain < 15 %), 1 illisible laissée
+  intacte. Bucket production 438,6 Mo, TEST 110,4 Mo, organisation ≈ 549 Mo. 0 nouvelle référence cassée.
+- Sauvegardes locales (`~/Desktop/guestmirror-stockage`, photos d'utilisateurs) : suppression à partir du
+  22/12/2026 avec `zsh scripts/storage/purge-local-backups.sh --delete`. Avant cette date, retour arrière possible :
+  `node scripts/storage/recompress.mjs prod rollback --confirm-prod` puis `cleanup.mjs prod rollback --confirm-prod`.

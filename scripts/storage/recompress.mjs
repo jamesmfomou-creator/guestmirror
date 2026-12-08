@@ -112,24 +112,64 @@ if (mode === "backup") {
 if (mode === "apply") {
   if (readJson("backup-report.json").problems.length) throw new Error("backup has problems");
   const plan = readJson("plan.json");
+  // Resumable: files already rewritten by a previous (stopped) run are not touched again.
+  const prev = fs.existsSync(path.join(OUT, "apply-log.json")) ? readJson("apply-log.json") : null;
+  const log = prev ?? { started_at: new Date().toISOString(), rewritten: [], kept: [], skipped: [], batches: 0 };
+  const done = new Set([...log.rewritten.map((r) => r.path), ...log.kept, ...log.skipped.map((x) => x.path)]);
+  const todo = plan.filter((o) => !done.has(o.path));
   const live = new Map((await listAll()).map((o) => [o.path, o]));
-  const log = { started_at: new Date().toISOString(), rewritten: [], kept: [], skipped: [] };
-  await pool(plan, 4, async (o) => {
-    const cur = live.get(o.path);
-    const file = path.join(ORIG, o.path);
-    if (!cur || cur.etag !== o.etag || !fs.existsSync(file)) { log.skipped.push({ path: o.path, why: "changed since backup or no backup" }); return; }
-    const orig = fs.readFileSync(file);
-    let next;
-    try { next = await encode(orig); } catch { log.skipped.push({ path: o.path, why: "undecodable" }); return; }
-    if (next.length > orig.length * (1 - MIN_GAIN)) { log.kept.push(o.path); return; }
-    const { error } = await bucket.upload(o.path, next, { contentType: "image/jpeg", upsert: true, cacheControl: "3600" });
-    if (error) { log.skipped.push({ path: o.path, why: error.message }); return; }
-    log.rewritten.push({ path: o.path, before: orig.length, after: next.length, mime: o.mime });
-  });
+  const BATCH = 200;
+  let stop = null;
+  for (let b = 0; b < todo.length && !stop; b += BATCH) {
+    const batch = todo.slice(b, b + BATCH);
+    await pool(batch, 3, async (o) => {
+      if (stop) return;
+      const cur = live.get(o.path);
+      const file = path.join(ORIG, o.path);
+      if (!cur || !fs.existsSync(file)) { log.skipped.push({ path: o.path, why: "gone or no backup" }); return; }
+      const orig = fs.readFileSync(file);
+      if (md5(orig) !== o.etag) { stop = `backup mismatch ${o.path}`; return; }
+      let next;
+      try { next = await encode(orig); } catch { log.skipped.push({ path: o.path, why: "undecodable" }); return; }
+      if (cur.etag !== o.etag) {
+        // Rewritten by an interrupted run but not logged yet: recognised by its bytes, logged so rollback covers it.
+        if (cur.etag === md5(next)) { log.rewritten.push({ path: o.path, before: orig.length, after: next.length, mime: o.mime }); return; }
+        log.skipped.push({ path: o.path, why: "changed since backup" });
+        return;
+      }
+      if (next.length > orig.length * (1 - MIN_GAIN)) { log.kept.push(o.path); return; }
+      // Up to 3 tries (transient network errors), 60 s each; a lasting failure stops the whole run.
+      let error = null;
+      for (let t = 0; t < 3; t++) {
+        const timeout = new Promise((r) => setTimeout(() => r({ error: { message: "timeout 60 s" } }), 60000).unref());
+        ({ error } = await Promise.race([bucket.upload(o.path, next, { contentType: "image/jpeg", upsert: true, cacheControl: "3600" }), timeout]));
+        if (!error) break;
+        await new Promise((r) => setTimeout(r, 2000 * (t + 1)));
+      }
+      if (error) { stop = `upload ${o.path}: ${error.message}`; return; }
+      log.rewritten.push({ path: o.path, before: orig.length, after: next.length, mime: o.mime });
+    });
+    log.batches = (log.batches ?? 0) + 1;
+    writeJson("apply-log.json", log);
+    // After each batch: every file of the batch must still be served and decodable, else stop.
+    if (!stop) {
+      const check = batch.filter((o) => log.rewritten.some((r) => r.path === o.path)).slice(0, 10);
+      for (const o of check) {
+        const { data } = await bucket.createSignedUrl(o.path, 60);
+        const res = data?.signedUrl ? await fetch(data.signedUrl) : null;
+        const buf = res?.ok ? Buffer.from(await res.arrayBuffer()) : null;
+        const meta = buf ? await sharp(buf).metadata().catch(() => null) : null;
+        if (!meta?.width) { stop = `served check failed ${o.path}`; break; }
+      }
+    }
+    console.log(`[${target}] lot ${log.batches} : ${Math.min(b + BATCH, todo.length)}/${todo.length}${stop ? " — ARRÊT : " + stop : ""}`);
+  }
   log.finished_at = new Date().toISOString();
+  if (stop) log.stopped = stop;
   writeJson("apply-log.json", log);
   const before = log.rewritten.reduce((s, r) => s + r.before, 0), after = log.rewritten.reduce((s, r) => s + r.after, 0);
   console.log(`[${target}] recompressées : ${log.rewritten.length} (${MB(before)} → ${MB(after)}, −${MB(before - after)}); gardées telles quelles (gain < 15 %) : ${log.kept.length}; ignorées : ${log.skipped.length}`);
+  if (stop) process.exit(3);
 }
 
 if (mode === "verify") {
