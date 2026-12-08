@@ -111,13 +111,17 @@ describe.skipIf(!enabled)("photo storage (TEST project)", () => {
     try {
       const deps = supabaseSweepDeps()!;
       const raw = photo("annonce-a.jpg");
-      const shared = await storeAnalysisPhoto(ownerB, 0, raw, "image/jpeg");
-      const fresh = (await admin!.storage.from(BUCKET).upload(`u/sweeptest-${run}/fresh.jpg`, Buffer.from(raw, "base64"), { contentType: "image/jpeg" })).data!.path;
-      created.push(shared, fresh);
+      // Legacy per-attempt paths (never reusable): the only kind besides property photos the sweep may remove.
+      const legacy = async (name: string) => (await admin!.storage.from(BUCKET).upload(`${randomUUID()}/${name}`, Buffer.from(raw, "base64"), { contentType: "image/jpeg" })).data!.path;
+      const shared = await legacy("0-shared.jpg");
+      const fresh = await legacy("0-fresh.jpg");
+      const reusable = await storeAnalysisPhoto(ownerB, 0, raw, "image/jpeg");
+      created.push(shared, fresh, reusable);
       const r1 = await createAnalysis({ input: { city: "Test" } as never, email: ownerB, images: [shared], result: DEMO_RESULT, attemptId: `storage-${run}-r1` });
       const r2 = await createAnalysis({ input: { city: "Test" } as never, email: ownerB, images: [shared], result: DEMO_RESULT, attemptId: `storage-${run}-r2` });
       analyses.push(r1.id, r2.id);
       await age(shared);
+      await age(reusable);
       const sweep = () => sweepUnreferencedPhotos(deps, 1000);
       await sweep();
       expect(await meta(shared)).not.toBeNull(); // two reports
@@ -128,6 +132,7 @@ describe.skipIf(!enabled)("photo storage (TEST project)", () => {
       await sweep();
       expect(await meta(shared)).toBeNull(); // nobody any more, > 24 h
       expect(await meta(fresh)).not.toBeNull(); // unreferenced but recent: an analysis could be running
+      expect(await meta(reusable)).not.toBeNull(); // shared by content, reusable at any moment: never swept
     } finally {
       await db.end();
     }

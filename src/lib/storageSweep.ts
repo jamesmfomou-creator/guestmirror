@@ -8,6 +8,12 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 // row, no Pro property photo, last written more than 24 h ago. Each candidate
 // is checked once more just before deletion. Files are deleted through the
 // Storage API. Without migration 0022 the sweep does nothing.
+// Race-free by construction: the SQL function only lists files that no
+// analysis can ever reference again (legacy random paths, Pro property
+// uploads, undecodable uploads). Shared content-addressed photos
+// (u/<owner>/<sha256>.jpg), which a new analysis may reuse at any moment, are
+// never removed automatically; the one-off tool (scripts/storage/cleanup.mjs)
+// reports them.
 
 export const SWEEP_MIN_AGE_HOURS = 24;
 export const SWEEP_LIMIT = 200;
