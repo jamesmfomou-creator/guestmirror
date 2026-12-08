@@ -252,7 +252,7 @@ export default async function ResultPage({
           platformLabel={reportPlatform(analysis.result.listing_platform).label}
           propertyName={property?.name ?? null}
           listingTitle={listingTitle ?? analysis.result.title_analysis.current_title ?? null}
-          photoUrl={images[0] ?? null}
+          photoUrl={images.find(Boolean) ?? null}
           createdAt={analysis.created_at}
           photoCount={analysis.result.photo_coverage?.sent ?? images.length}
           descriptionLength={property?.manualDescription ? property.manualDescription.length : null}
@@ -262,7 +262,7 @@ export default async function ResultPage({
         />
       ) : (
       <ListingContext
-        photoUrl={images[0] ?? null}
+        photoUrl={images.find(Boolean) ?? null}
         title={listingTitle}
         city={analysis.city}
         goalReminder={personal?.reminder ?? null}
