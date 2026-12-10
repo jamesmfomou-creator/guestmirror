@@ -73,7 +73,7 @@ describe("photo studio (non-generative retouch)", () => {
     expect(straight).toEqual({ rotation: 0, keystone: 0 });
     const out = await enhancePhoto(await stripes((t) => 0.9 + 0.1 * t));
     expect(out.notes).toContain("Verticales redressées");
-    expect(geometryFor(out.jpeg).then((g) => Math.abs(g.keystone))).resolves.toBeLessThan(Math.abs(up.keystone));
+    await expect(geometryFor(out.jpeg).then((g) => Math.abs(g.keystone))).resolves.toBeLessThan(Math.abs(up.keystone));
   });
 
   it("every note shown to the host is confirmed by the output pixels", async () => {
@@ -95,6 +95,22 @@ describe("photo studio (non-generative retouch)", () => {
     });
     const same = await enhancePhoto(fine);
     expect(same.notes.filter((x) => x.includes("Dominante"))).toEqual([]);
+  });
+
+  it("leaves no pattern on a smooth surface and does not clip saturated colours", async () => {
+    // A plain, slightly dark wall (smooth vertical gradient) and a saturated green panel.
+    const input = await solidish(480, 360, (x, y) => (x < 240 ? [90 + y / 8, 80 + y / 8, 70 + y / 8] : [150, 215, 40]));
+    const out = await enhancePhoto(input, { quality: 95 });
+    const { data, info } = await sharp(out.jpeg).raw().toBuffer({ resolveWithObject: true });
+    const w = info.width, ch = info.channels;
+    // Row-to-row change inside the wall stays as smooth as the gradient itself (no stripes).
+    let jump = 0;
+    for (let y = 20; y < info.height - 20; y++) jump = Math.max(jump, Math.abs(data[(y * w + 100) * ch + 1] - data[((y + 1) * w + 100) * ch + 1]));
+    expect(jump).toBeLessThanOrEqual(3);
+    // The green panel keeps its colour: no channel pushed to the 255 ceiling.
+    const g = data[(180 * w + 360) * ch + 1];
+    expect(g).toBeLessThan(254);
+    expect(data[(180 * w + 360) * ch]).toBeLessThan(g);
   });
 
   it("is off unless PHOTO_STUDIO=1", () => {

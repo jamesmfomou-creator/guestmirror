@@ -255,7 +255,7 @@ async function statsOf(rgb: Buffer, w: number, h: number): Promise<Stats> {
     const m = (mr + mg + mb) / 3;
     cast = Math.hypot(mr - m, mg - m, mb - m);
   }
-  const blurred = await sharp(y8, { raw: { width: w, height: h, channels: 1 } }).blur(3).raw().toBuffer();
+  const blurred = await sharp(y8, { raw: { width: w, height: h, channels: 1 } }).blur(3).extractChannel(0).raw().toBuffer();
   let d = 0;
   for (let i = 0; i < n; i += 3) d += Math.abs(y8[i] - blurred[i]);
   return { median: percentile(hist, n, 0.5), p10: percentile(hist, n, 0.1), clipped: clipped / n, cast, detail: d / Math.ceil(n / 3) };
@@ -311,7 +311,8 @@ export async function enhancePhoto(
     }
   }
   const lo = percentile(hist, n, 0.004);
-  const hi = percentile(hist, n, 0.996);
+  // White point from the 99.9th percentile: stretching to a lower one would burn the brightest surfaces.
+  const hi = percentile(hist, n, 0.999);
   const median = percentile(hist, n, 0.5);
   const lumaStdev = Math.sqrt(Math.max(0, syy / n - (sy / n) ** 2));
   const colourSpread = Math.sqrt(Math.max(0, srg2 / n - (srg / n) ** 2) + Math.max(0, syb2 / n - (syb / n) ** 2));
@@ -361,8 +362,10 @@ export async function enhancePhoto(
   const clarity = crafted ? 0.1 : night ? 0.15 : 0.35;
   // Global contrast after the local lift (a lifted room must not look flat), and vibrance: dull colours gain more than vivid ones.
   const contrast = crafted ? 0.12 : night ? 0.15 : 0.32;
-  const vibrance = crafted ? 0.04 : 0.16;
-  const saturation = crafted ? 1.02 : 1.04;
+  // Already colourful photos (bold walls, vivid textiles, sunsets) keep their colours as they are.
+  const vivid = colourSpread >= 55;
+  const vibrance = crafted || vivid ? 0.03 : 0.16;
+  const saturation = crafted || vivid ? 1 : 1.04;
 
   // Global tone LUT: levels -> exposure (roll-off, no hard clipping) -> gentle S-curve.
   const gain = Math.pow(2, exposureStops);
@@ -386,14 +389,18 @@ export async function enhancePhoto(
   }
 
   // Smooth luminance base (the room's lighting, not its details): quarter size, blurred, back to full size.
+  // sharp returns single-channel raw input as 3 channels: extractChannel(0) keeps one byte per pixel.
   const qw = Math.max(8, Math.round(w / 4)), qh = Math.max(8, Math.round(h / 4));
   const base = await sharp(y1, { raw: { width: w, height: h, channels: 1 } })
     .resize(qw, qh, { kernel: "linear" })
     .blur(Math.max(2, qw / 60))
     .resize(w, h, { kernel: "linear" })
+    .extractChannel(0)
     .raw()
     .toBuffer();
-  const fine = await sharp(y1, { raw: { width: w, height: h, channels: 1 } }).blur(Math.max(1.5, w / 400)).raw().toBuffer();
+  // Local contrast works at the scale of objects (a few dozen pixels), not of pixels: a small radius would only
+  // amplify JPEG noise and grain on plain walls.
+  const mid = await sharp(y1, { raw: { width: w, height: h, channels: 1 } }).blur(Math.max(4, w / 90)).extractChannel(0).raw().toBuffer();
 
   // ---- Pass 2: local tone mapping + clarity + saturation.
   const out = Buffer.alloc(n * 3);
@@ -402,15 +409,20 @@ export async function enhancePhoto(
     // Halo limit: the base never strays far from the pixel itself (a dark wall next to a bright window is still lifted).
     const bRaw = base[i] / 255;
     const bse = clamp(bRaw, y - 0.25, y + 0.25);
-    const ev = shadows * smooth(0.45, 0.05, bse) - highlights * smooth(0.82, 0.98, bse) * smooth(0.8, 0.95, y);
+    const yo = luma(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]) / 255;
+    // Highlights with detail are held back; a fully blown area (no detail to recover) stays white, not dirty grey.
+    const ev = shadows * smooth(0.45, 0.05, bse) - highlights * smooth(0.82, 0.98, bse) * smooth(0.8, 0.95, y) * (1 - smooth(0.97, 0.995, yo));
     let y2 = y * Math.pow(2, ev);
     // Roll-off so lifted tones never clip (only the lift is compressed: whites stay white).
     if (ev > 0 && y2 > 0.85) y2 = Math.max(y, 0.85 + (1 - Math.exp(-(y2 - 0.85) / 0.15)) * 0.15);
     // Global S-curve.
     y2 = y2 - (contrast * Math.sin(2 * Math.PI * clamp(y2, 0, 1))) / (2 * Math.PI);
-    // Clarity: add back a bounded share of fine detail, mid-tones only.
-    const detail = clamp(y - fine[i] / 255, -0.08, 0.08);
+    // Clarity: a bounded share of local contrast, mid-tones only, with a dead zone so flat surfaces (noise) are left alone.
+    const d = y - mid[i] / 255;
+    const detail = clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.012), -0.06, 0.06);
     y2 += clarity * detail * 4 * y2 * (1 - y2);
+    // Highlight shoulder: a surface that was not white does not become white (texture of walls, linen, sky kept).
+    if (yo < 0.975 && y2 > 0.93) y2 = 0.93 + (1 - Math.exp(-(y2 - 0.93) / 0.045)) * 0.045;
     y2 = clamp(y2, 0, 1);
     const ratio = y > 0.002 ? y2 / y : 1;
     let r = rgb[i * 3] * ratio, g = rgb[i * 3 + 1] * ratio, b = rgb[i * 3 + 2] * ratio;
@@ -421,6 +433,17 @@ export async function enhancePhoto(
     r = yy + (r - yy) * k;
     g = yy + (g - yy) * k;
     b = yy + (b - yy) * k;
+    // Gamut protection: a channel pushed past white or black is not clipped (that flattens and shifts saturated
+    // colours) -- the colour's chroma is reduced around its luminance until it fits.
+    const hiCh = Math.max(r, g, b), loCh = Math.min(r, g, b);
+    let f = 1;
+    if (hiCh > 252) f = yy >= 252 ? 0 : Math.min(f, (252 - yy) / (hiCh - yy));
+    if (loCh < 0) f = Math.min(f, yy / Math.max(1e-6, yy - loCh));
+    if (f < 1) {
+      r = yy + (r - yy) * f;
+      g = yy + (g - yy) * f;
+      b = yy + (b - yy) * f;
+    }
     out[i * 3] = clamp(Math.round(r), 0, 255);
     out[i * 3 + 1] = clamp(Math.round(g), 0, 255);
     out[i * 3 + 2] = clamp(Math.round(b), 0, 255);
@@ -451,8 +474,9 @@ export async function enhancePhoto(
     width = ew;
     height = eh;
   }
+  // Output sharpening only on soft photos: phone photos are already sharpened, a second pass makes halos.
+  if (sIn.detail < 3) img = img.sharpen({ sigma: 0.5, m1: 0.35, m2: 0.7 });
   const jpeg = await img
-    .sharpen({ sigma: 0.6, m1: 0.5, m2: 1.0 })
     .jpeg({ quality: opts.quality ?? 86, mozjpeg: true, ...(opts.fullChroma ? { chromaSubsampling: "4:4:4" } : {}) })
     .toBuffer();
 
