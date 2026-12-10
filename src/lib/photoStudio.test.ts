@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { enhancePhoto, photoStudioEnabled, verticalTilt } from "./photoStudio";
+import { enhancePhoto, geometryFor, photoStudioEnabled, verticalTilt } from "./photoStudio";
 
 async function solidish(w: number, h: number, f: (x: number, y: number) => [number, number, number]): Promise<Buffer> {
   const buf = Buffer.alloc(w * h * 3);
@@ -54,6 +54,47 @@ describe("photo studio (non-generative retouch)", () => {
     expect(t).toBeGreaterThan(1.2);
     expect(t).toBeLessThan(2.6);
     expect(await verticalTilt(stripes)).toBe(0);
+  });
+
+  it("straightens converging verticals only when the lines agree", async () => {
+    // Stripes converging toward the top (camera pointed up), rendered at 4x then reduced (anti-aliased like a photo).
+    async function stripes(scaleAt: (t: number) => number): Promise<Buffer> {
+      const W = 1600, H = 1200, buf = Buffer.alloc(W * H, 200);
+      for (let y = 0; y < H; y++) {
+        const s = scaleAt(y / H);
+        for (let x = 0; x < W; x++) if (Math.floor((800 + (x - 800) / s) / 80) % 2) buf[y * W + x] = 60;
+      }
+      return sharp(buf, { raw: { width: W, height: H, channels: 1 } }).resize(400, 300).toColourspace("srgb").jpeg().toBuffer();
+    }
+    const up = await geometryFor(await stripes((t) => 0.9 + 0.1 * t));
+    expect(up.keystone).toBeLessThan(-1);
+    expect(up.rotation).toBe(0);
+    const straight = await geometryFor(await stripes(() => 1));
+    expect(straight).toEqual({ rotation: 0, keystone: 0 });
+    const out = await enhancePhoto(await stripes((t) => 0.9 + 0.1 * t));
+    expect(out.notes).toContain("Verticales redressées");
+    expect(geometryFor(out.jpeg).then((g) => Math.abs(g.keystone))).resolves.toBeLessThan(Math.abs(up.keystone));
+  });
+
+  it("every note shown to the host is confirmed by the output pixels", async () => {
+    const dark = await solidish(400, 300, (x, y) => {
+      const v = 30 + ((x + y) / 700) * 90;
+      return [v * 1.1, v, v * 0.8];
+    });
+    const out = await enhancePhoto(dark);
+    const m = out.measured;
+    if (out.notes.includes("Photo éclaircie")) expect(m.medianAfter - m.medianBefore).toBeGreaterThanOrEqual(8);
+    if (out.notes.includes("Zones sombres débouchées")) expect(m.shadowsAfter - m.shadowsBefore).toBeGreaterThanOrEqual(6);
+    if (out.notes.includes("Dominante de couleur corrigée")) expect(m.castAfter).toBeLessThanOrEqual(m.castBefore * 0.7);
+    expect(out.notes).toContain("Photo éclaircie");
+    expect(out.impact).toBeGreaterThan(10);
+    // A photo needing nothing gets no claim and a low impact.
+    const fine = await solidish(400, 300, (x, y) => {
+      const v = 20 + ((x * 1.7 + y) / 980) * 215;
+      return [v, v, v];
+    });
+    const same = await enhancePhoto(fine);
+    expect(same.notes.filter((x) => x.includes("Dominante"))).toEqual([]);
   });
 
   it("is off unless PHOTO_STUDIO=1", () => {

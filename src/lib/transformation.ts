@@ -110,9 +110,11 @@ const clean = (s: unknown): string | null => {
   return t.length > 0 ? t : null;
 };
 const looksBroken = (s: string) => /<\/?parameter\b|<\/?[a-z]+[^>]*>|\{\s*"|\bundefined\b|\bnull\b/i.test(s);
+/** The model's way of saying a field was not visible ("Non fourni", "N/A"...): no value, never shown as one. */
+const isPlaceholder = (s: string) => /^\s*(non (fourni|disponible|visible|indiqu[ée]e?|renseign[ée]e?|communiqu[ée]e?|pr[ée]cis[ée]e?)|inconnu|n\/?a|aucun|-+|—)\s*\.?\s*$/i.test(s);
 const ok = (s: unknown): string | null => {
   const t = clean(s);
-  return t && !looksBroken(t) ? t : null;
+  return t && !looksBroken(t) && !isPlaceholder(t) ? t : null;
 };
 const comparable = (s: string) =>
   s

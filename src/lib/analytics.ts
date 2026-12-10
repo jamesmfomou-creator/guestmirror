@@ -35,10 +35,13 @@ export const ANALYTICS_EVENTS = [
   "transformation_unlock_clicked",
   "transformation_presentation_opened",
   "transformation_replayed",
+  "transformation_reveal_skipped",
+  "transformation_autoplay_changed",
   "transformation_cta_clicked",
   "photo_studio_viewed",
   "photo_studio_slider_used",
   "photo_studio_download_clicked",
+  "photo_studio_hero_shown",
   "result_time_spent",
   // Core funnel: landing -> payment.
   "landing_view",

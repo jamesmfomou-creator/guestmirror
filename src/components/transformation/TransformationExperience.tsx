@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Check, ChevronRight, Columns2, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Columns2, FastForward, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
 import type { Transformation, TxChange, TxChangeKind, TxPhoto } from "@/lib/transformation";
-import { ListingPreview, changeNumber, type RevealPhase, type Side } from "./ListingPreview";
+import { ListingPreview, changeNumber, reached, type RevealPhase, type Side } from "./ListingPreview";
 import { ContentStudio } from "./ContentStudio";
 import { PhotoStudio, studioUrl } from "./PhotoStudio";
 
@@ -19,6 +19,22 @@ import { PhotoStudio, studioUrl } from "./PhotoStudio";
 
 const KIND_ICON: Record<TxChangeKind, typeof ImageIcon> = { cover: ImageIcon, order: Rows3, title: Type, description: PenLine };
 const UNLOCK_TARGET = "tx-unlock";
+const AUTOPLAY_KEY = "gm_tx_autoplay";
+
+/** Resolves true once every image is loaded (or failed: nothing to wait for), false after `timeoutMs`. */
+function preload(urls: string[], timeoutMs: number): Promise<boolean> {
+  const all = Promise.all(
+    urls.map(
+      (u) =>
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = img.onerror = () => resolve();
+          img.src = u;
+        })
+    )
+  ).then(() => true);
+  return Promise.race([all, new Promise<boolean>((r) => window.setTimeout(() => r(false), timeoutMs))]);
+}
 
 export function scrollToUnlock() {
   const el = document.getElementById(UNLOCK_TARGET) ?? document.getElementById("verify-access");
@@ -51,52 +67,86 @@ export function TransformationExperience({
   const [photo, setPhoto] = useState<{ p: TxPhoto; side: Side } | null>(null);
   const [present, setPresent] = useState(false);
   const reduce = useReducedMotion();
-  // Reveal (iteration 2): current listing -> title rewritten -> photos glide to their new places -> optimised
-  // listing with the cover before/after slider. ~4 s, once per report and browser session; "Rejouer" plays it again
-  // (also what a host films). `run` counts plays: 0 = static page (already seen, or reduced motion).
+  // Reveal (iteration 3), 8 to 10 s, one step at a time: current listing -> photos retouched (studio on) -> new
+  // order and cover -> title rewritten -> optimised listing, the cover slider sweeping before/after. Plays once per
+  // report and browser session; "Passer" skips it, "Rejouer" plays it again (what a host films), and automatic play
+  // can be switched off (remembered on this device). Reduced motion: static page. `run` counts plays.
   const [phase, setPhase] = useState<RevealPhase>("done");
   const [run, setRun] = useState(0);
-  const timers = useRef<number[]>([]);
-  const play = useCallback(() => {
-    timers.current.forEach((t) => window.clearTimeout(t));
+  const [autoplay, setAutoplay] = useState(true);
+  const token = useRef(0);
+  const hasCoverOrOrder = tx.changes.some((c) => c.kind === "cover" || c.kind === "order");
+  const hasTitle = tx.changes.some((c) => c.kind === "title") && Boolean(tx.after.title) && tx.after.title !== tx.before.title;
+  const play = useCallback(async () => {
+    const me = ++token.current;
     setSide("after");
     setSplit(false);
     setPhase("before");
     setRun((r) => r + 1);
-    timers.current = [
-      window.setTimeout(() => setPhase("title"), 900),
-      window.setTimeout(() => setPhase("photos"), 2500),
-      window.setTimeout(() => setPhase("done"), 3700),
-    ];
-  }, []);
+    const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+    const alive = () => token.current === me;
+    // The retouched photos must be on screen when the sweep starts: fetched now, the current listing stays at
+    // least 1.6 s, at most 4 s (a cold server), and the retouch step is skipped if they are still not there.
+    const ready = studio ? preload(tx.after.gallery.slice(0, 6).map((p) => studioUrl(analysisId, p)), 4000) : Promise.resolve(false);
+    const [loaded] = await Promise.all([ready, wait(1600)]);
+    if (!alive()) return;
+    if (loaded) {
+      setPhase("retouch");
+      await wait(2300);
+      if (!alive()) return;
+    }
+    if (hasCoverOrOrder) {
+      setPhase("photos");
+      await wait(1700);
+      if (!alive()) return;
+    }
+    if (hasTitle) {
+      setPhase("title");
+      await wait(2300);
+      if (!alive()) return;
+    }
+    setPhase("done");
+  }, [studio, tx, analysisId, hasCoverOrOrder, hasTitle]);
+  const skip = () => {
+    token.current++;
+    setPhase("done");
+    track("transformation_reveal_skipped", { analysisId });
+  };
   useEffect(() => {
-    // sessionStorage only exists in the browser: decided after hydration, on the next frame.
+    // Storage only exists in the browser: decided after hydration, on the next frame.
     const key = `gm_tx_revealed_${analysisId}`;
     let seen = false;
+    let off = false;
     try {
       seen = Boolean(sessionStorage.getItem(key));
+      off = localStorage.getItem(AUTOPLAY_KEY) === "off";
     } catch {}
-    if (seen || reduce) return;
     const frame = requestAnimationFrame(() => {
-      play();
+      if (off) setAutoplay(false);
+      if (seen || off || reduce) return;
+      void play();
       try {
         sessionStorage.setItem(key, "1");
       } catch {}
     });
-    const pending = timers.current;
     return () => {
       cancelAnimationFrame(frame);
-      pending.forEach((t) => window.clearTimeout(t));
+      // Invalidates a reveal in flight (the token is a counter, not a DOM node).
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      token.current++;
     };
   }, [analysisId, play, reduce]);
-  // Retouched photos are fetched while the reveal runs, so the slider has them when it appears.
-  useEffect(() => {
-    if (!studio || run === 0) return;
-    for (const p of tx.after.gallery.slice(0, 5)) {
-      const img = new Image();
-      img.src = studioUrl(analysisId, p);
-    }
-  }, [studio, run, tx, analysisId]);
+  const toggleAutoplay = () => {
+    const next = !autoplay;
+    setAutoplay(next);
+    try {
+      if (next) localStorage.removeItem(AUTOPLAY_KEY);
+      else localStorage.setItem(AUTOPLAY_KEY, "off");
+    } catch {}
+    track("transformation_autoplay_changed", { analysisId, autoplay: next });
+  };
+  const playing = phase !== "done";
+  const steps: RevealPhase[] = ["before", ...(studio ? (["retouch"] as const) : []), ...(hasCoverOrOrder ? (["photos"] as const) : []), ...(hasTitle ? (["title"] as const) : []), "done"];
   const enhanced = studio ? (p: TxPhoto) => studioUrl(analysisId, p) : undefined;
 
   const ref = useInViewOnce<HTMLElement>(() => {
@@ -186,16 +236,15 @@ export function TransformationExperience({
     />
   );
 
-  // What changed, as chips that light up while the reveal runs.
+  // What changed, as chips that light up while the reveal runs, in its order.
   const chips: { key: string; label: string; at: RevealPhase }[] = [
-    ...(tx.changes.some((c) => c.kind === "title") ? [{ key: "title", label: "Titre réécrit", at: "title" as const }] : []),
+    ...(studio ? [{ key: "studio", label: "Photos retouchées", at: "retouch" as const }] : []),
     ...(tx.changes.some((c) => c.kind === "cover") ? [{ key: "cover", label: "Nouvelle couverture", at: "photos" as const }] : []),
     ...(tx.changes.some((c) => c.kind === "order") ? [{ key: "order", label: "Photos réordonnées", at: "photos" as const }] : []),
-    ...(studio ? [{ key: "studio", label: "Photos retouchées", at: "done" as const }] : []),
+    ...(tx.changes.some((c) => c.kind === "title") ? [{ key: "title", label: "Titre réécrit", at: "title" as const }] : []),
     ...(tx.changes.some((c) => c.kind === "description") ? [{ key: "description", label: "Description réécrite", at: "done" as const }] : []),
   ];
-  const PHASES: RevealPhase[] = ["before", "title", "photos", "done"];
-  const lit = (at: RevealPhase) => PHASES.indexOf(phase) >= PHASES.indexOf(at);
+  const lit = (at: RevealPhase) => reached(phase, at);
 
   return (
     <section ref={ref} className="mx-auto max-w-5xl" aria-labelledby="tx-heading" data-transformation>
@@ -225,17 +274,28 @@ export function TransformationExperience({
       {/* ---------------- Controls ---------------- */}
       <div className="sticky top-3 z-30 mt-5 flex items-center justify-center gap-2">
         {!split && toggle}
-        <button
-          type="button"
-          onClick={() => {
-            play();
-            track("transformation_replayed", { analysisId });
-          }}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2.5 text-[13.5px] font-semibold text-foreground shadow-sm hover:border-foreground/30"
-          aria-label="Rejouer la transformation"
-        >
-          <RotateCcw size={15} /> <span className="hidden sm:inline">Rejouer</span>
-        </button>
+        {playing ? (
+          <button
+            type="button"
+            onClick={skip}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2.5 text-[13.5px] font-semibold text-foreground shadow-sm hover:border-foreground/30"
+            aria-label="Passer l'animation"
+          >
+            <FastForward size={15} /> Passer
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              void play();
+              track("transformation_replayed", { analysisId });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2.5 text-[13.5px] font-semibold text-foreground shadow-sm hover:border-foreground/30"
+            aria-label="Rejouer la transformation"
+          >
+            <RotateCcw size={15} /> <span className="hidden sm:inline">Rejouer</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -262,7 +322,22 @@ export function TransformationExperience({
       </div>
 
       {/* ---------------- The listing ---------------- */}
-      <div className="mt-6">
+      <div className="relative mt-6">
+        {/* Steps of the reveal (a filmed reveal shows where it is going). */}
+        {playing && run > 0 && !split && (
+          <div className="absolute -top-3 right-6 left-6 z-30 flex gap-1.5" aria-hidden>
+            {steps.map((st) => (
+              <span key={st} className="h-1 flex-1 overflow-hidden rounded-full bg-border">
+                <motion.span
+                  className="block h-full rounded-full bg-accent"
+                  initial={false}
+                  animate={{ width: reached(phase, st) ? "100%" : "0%" }}
+                  transition={{ duration: 0.5, ease: "easeOut" }}
+                />
+              </span>
+            ))}
+          </div>
+        )}
         {split ? (
           <div className="grid grid-cols-2 gap-6">
             <div>
@@ -300,6 +375,12 @@ export function TransformationExperience({
           </div>
         )}
       </div>
+
+      <p className="mt-3 text-center text-[12.5px] text-muted-2">
+        <button type="button" onClick={toggleAutoplay} className="underline underline-offset-4 hover:text-foreground" aria-pressed={!autoplay}>
+          {autoplay ? "Désactiver l'animation automatique" : "Réactiver l'animation automatique"}
+        </button>
+      </p>
 
       {/* ---------------- Right after the reveal: the offer (free page only) ---------------- */}
       {canUnlock && ctaLabel && (

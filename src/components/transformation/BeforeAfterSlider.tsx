@@ -25,7 +25,8 @@ export function BeforeAfterSlider({
   beforeLabel?: string;
   afterLabel?: string;
   alt: string;
-  sweep?: boolean;
+  /** true: on mount (reveal). "inView": the first time the slider is half visible. */
+  sweep?: boolean | "inView";
   /** Resting position of the handle, in % from the left. */
   rest?: number;
   className?: string;
@@ -43,8 +44,30 @@ export function BeforeAfterSlider({
 
   useEffect(() => {
     if (!sweep || reduce) return;
-    const controls = animate(pos, [100, 100, 0, rest], { duration: 2.6, times: [0, 0.15, 0.6, 1], ease: [0.65, 0, 0.35, 1] });
-    return () => controls.stop();
+    let controls: ReturnType<typeof animate> | null = null;
+    const run = () => {
+      controls = animate(pos, [100, 100, 0, rest], { duration: 2.6, times: [0, 0.15, 0.6, 1], ease: [0.65, 0, 0.35, 1] });
+    };
+    if (sweep === true) {
+      run();
+      return () => controls?.stop();
+    }
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !used.current) {
+          io.disconnect();
+          run();
+        }
+      },
+      { threshold: 0.5 }
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      controls?.stop();
+    };
   }, [sweep, reduce, pos, rest]);
 
   const markUsed = () => {

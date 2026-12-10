@@ -234,3 +234,14 @@ describe("passages left to fill are flagged, never silently published", () => {
     expect(placeholdersIn("Appartement lumineux (2e étage, ascenseur) près du Louvre.")).toEqual([]);
   });
 });
+
+describe("buildTransformation — the model's placeholders are not values", () => {
+  it('"Non fourni" as the current title is treated as unknown, never shown as a title', () => {
+    for (const v of ["Non fourni", "non fourni.", "N/A", "Non disponible"]) {
+      const t = buildTransformation(base({ listing_title: v, title_analysis: { ...DEMO_RESULT.title_analysis, current_title: v } }), IMAGES, { locked: false })!;
+      expect(t.before.title).toBeNull();
+    }
+    const real = buildTransformation(base({ listing_title: "Non loin du port, studio calme" }), IMAGES, { locked: false })!;
+    expect(real.before.title).toBe("Non loin du port, studio calme");
+  });
+});

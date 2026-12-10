@@ -51,7 +51,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     result = await remember(`${id}:${n}:${max}`, async () => {
       const bytes = await readStoredImage(path);
       if (!bytes) throw new Error("unreadable");
-      return enhancePhoto(bytes, { maxDimension: max });
+      // The paid file: best JPEG quality and full colour resolution (4:4:4), at the stored photo's own size.
+      return enhancePhoto(bytes, wantsFull ? { maxDimension: max, quality: 92, fullChroma: true } : { maxDimension: max });
     });
   } catch {
     return new NextResponse(null, { status: 404 });
@@ -59,7 +60,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const headers = { "Cache-Control": "private, max-age=86400" };
   if (sp.get("meta") === "1") {
-    return NextResponse.json({ notes: result.notes, changed: result.changed, adjustments: result.adjustments, durationMs: result.durationMs }, { headers });
+    return NextResponse.json(
+      { notes: result.notes, changed: result.changed, impact: result.impact, width: result.width, height: result.height, adjustments: result.adjustments, measured: result.measured, durationMs: result.durationMs },
+      { headers }
+    );
   }
   return new NextResponse(new Uint8Array(result.jpeg), {
     headers: {

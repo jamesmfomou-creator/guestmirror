@@ -11,14 +11,26 @@ import { BeforeAfterSlider } from "./BeforeAfterSlider";
 // ("before") or as the report would publish it ("after"). Change markers
 // (numbered dots) sit on what changed and open the explanation.
 //
-// Iteration 2 (reveal): the "after" side can play the transformation itself.
-// `phase` walks it from the current listing to the optimised one: the title
-// is struck out and rewritten, the photos glide to their new places, then
-// the cover becomes a before/after slider (new cover, retouched when the
-// photo studio is on). Designed to be filmed: about 4 seconds end to end.
+// Reveal (iteration 3): the "after" side can play the transformation itself.
+// `phase` walks it from the current listing to the optimised one: the
+// photos are retouched (a light sweep across each tile, when the photo
+// studio is on), they glide to their new places, the title is struck out
+// and rewritten, then the cover becomes a before/after slider. 8 to 10
+// seconds end to end, one step at a time: designed to be filmed vertically.
 
 export type Side = "before" | "after";
-export type RevealPhase = "before" | "title" | "photos" | "done";
+export type RevealPhase = "before" | "retouch" | "photos" | "title" | "done";
+export const REVEAL_PHASES: RevealPhase[] = ["before", "retouch", "photos", "title", "done"];
+export const reached = (phase: RevealPhase, step: RevealPhase) => REVEAL_PHASES.indexOf(phase) >= REVEAL_PHASES.indexOf(step);
+
+/** What the state pill says at each step of the reveal (also the caption of a filmed reveal). */
+const PHASE_LABEL: Record<RevealPhase, string> = {
+  before: "Annonce actuelle",
+  retouch: "Retouche des photos…",
+  photos: "Nouvel ordre des photos…",
+  title: "Nouveau titre…",
+  done: "Annonce optimisée",
+};
 
 const MARKER_ORDER: TxChangeKind[] = ["cover", "title", "description", "order"];
 
@@ -44,11 +56,50 @@ function Marker({ n, onClick, label }: { n: number; onClick: () => void; label: 
   );
 }
 
-function Photo({ src, className, alt, onOpen }: { src: string; className?: string; alt: string; onOpen?: () => void }) {
+function Photo({
+  src,
+  className,
+  alt,
+  onOpen,
+  wipeFrom,
+  wipeDelay = 0,
+}: {
+  src: string;
+  className?: string;
+  alt: string;
+  onOpen?: () => void;
+  /** Reveal: the original, wiped away left to right by `src` (the retouched photo). */
+  wipeFrom?: string;
+  wipeDelay?: number;
+}) {
   return (
     <button type="button" onClick={onOpen} className={`group relative block overflow-hidden bg-background-alt ${className ?? ""}`} aria-label={`Agrandir : ${alt}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" draggable={false} />
+      {wipeFrom ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={wipeFrom} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+          <motion.span
+            className="absolute inset-0 block"
+            initial={{ clipPath: "inset(0 100% 0 0)" }}
+            animate={{ clipPath: "inset(0 0% 0 0)" }}
+            transition={{ duration: 1.0, delay: wipeDelay, ease: [0.65, 0, 0.35, 1] }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt={alt} className="h-full w-full object-cover" draggable={false} />
+          </motion.span>
+          {/* The light that does the retouching: a soft bar travelling with the wipe. */}
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 w-10 -translate-x-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent"
+            initial={{ left: "0%", opacity: 0 }}
+            animate={{ left: "100%", opacity: [0, 1, 1, 0] }}
+            transition={{ duration: 1.0, delay: wipeDelay, ease: [0.65, 0, 0.35, 1] }}
+          />
+        </>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={alt} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" draggable={false} />
+      )}
     </button>
   );
 }
@@ -123,12 +174,15 @@ export function ListingPreview({
   const after = side === "after";
   const done = !after || phase === "done";
   // What the "after" side shows at this point of the reveal.
-  const showsNewTitle = after && (phase === "title" || phase === "photos" || phase === "done");
-  const showsNewOrder = after && (phase === "photos" || phase === "done");
+  const showsNewTitle = after && reached(phase, "title");
+  const showsNewOrder = after && reached(phase, "photos");
+  const retouched = after && reached(phase, "retouch");
   const data = after ? tx.after : tx.before;
   const gallery = (showsNewOrder ? tx.after.gallery : tx.before.gallery).slice(0, 8);
   const cover = gallery[0] ?? null;
-  const srcOf = (p: TxPhoto) => (after && done && enhanced ? (enhanced(p) ?? p.url) : p.url);
+  const srcOf = (p: TxPhoto) => (retouched && enhanced ? (enhanced(p) ?? p.url) : p.url);
+  // During the retouch step each tile wipes from the original to the retouched photo, one after the other.
+  const wipe = (p: TxPhoto, i: number) => (after && phase === "retouch" && enhanced && enhanced(p) ? { wipeFrom: p.url, wipeDelay: 0.15 + i * 0.22 } : {});
   const showDescription = Boolean(data.description || !after || tx.before.description);
   const marker = (kind: TxChangeKind, label: string) => {
     const n = after && done ? changeNumber(tx, kind) : null;
@@ -177,7 +231,7 @@ export function ListingPreview({
           onUsed={onSliderUsed}
         />
       ) : (
-        <Photo src={srcOf(cover)} alt={altFor(cover, 0)} className={`h-full w-full ${rounded}`} onOpen={() => onPhoto(cover, side)} />
+        <Photo src={srcOf(cover)} alt={altFor(cover, 0)} className={`h-full w-full ${rounded}`} onOpen={() => onPhoto(cover, side)} {...wipe(cover, 0)} />
       )
     ) : null;
 
@@ -193,7 +247,7 @@ export function ListingPreview({
         <div className="grid grid-cols-5 gap-1.5 px-2 pt-2">
           {gallery.slice(1, 6).map((p, i) => (
             <motion.div key={p.n} layoutId={`${side}-tile-${p.n}`} transition={layoutTransition} className="relative aspect-square overflow-hidden rounded-lg">
-              <Photo src={srcOf(p)} alt={altFor(p, i + 1)} className="h-full w-full" onOpen={() => onPhoto(p, side)} />
+              <Photo src={srcOf(p)} alt={altFor(p, i + 1)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i + 1)} />
               {reorderBadge(p, i + 1)}
             </motion.div>
           ))}
@@ -232,7 +286,7 @@ export function ListingPreview({
                     : "";
         return (
           <motion.div key={p.n} layoutId={`${side}-m-${p.n}`} transition={layoutTransition} className={`relative overflow-hidden ${cls}`}>
-            {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p)} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} />}
+            {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p)} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i)} />}
             {i > 0 && reorderBadge(p, i)}
             {i === n - 1 && gallery.length > n && (
               <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-foreground">
@@ -263,15 +317,16 @@ export function ListingPreview({
       <div className="pointer-events-none absolute top-4 left-4 z-20 flex items-center gap-2 sm:top-5 sm:left-5">
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
-            key={after && phase !== "before" ? "after" : "before"}
+            key={after ? phase : "before"}
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
-            className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold shadow-sm backdrop-blur ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold shadow-sm backdrop-blur ${
               after && phase !== "before" ? "bg-accent text-white" : "bg-white/90 text-foreground"
             }`}
           >
-            {after && phase !== "before" ? (phase === "done" ? "Annonce optimisée" : "Optimisation…") : "Annonce actuelle"}
+            {after && phase === "done" && <Check size={13} strokeWidth={3} />}
+            {after ? PHASE_LABEL[phase] : PHASE_LABEL.before}
           </motion.span>
         </AnimatePresence>
         <span className="pointer-events-auto">{marker("cover", "nouvelle couverture")}</span>
