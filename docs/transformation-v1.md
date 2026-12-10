@@ -179,3 +179,87 @@ Notes de 1 à 5 ; 5 = meilleur (pour la complexité, le coût et le risque, 5 = 
 4. Faire une préprod sur `guestmirror-staging` (base TEST, protégée).
 5. Lancer le split 50/50 avec un seuil de décision écrit à l'avance.
 6. En parallèle, relancer l'acquisition (voir H2).
+
+---
+
+# Itération 2 (10/12/2026) — révélation filmable, studio photo, valeur avant paiement
+
+## Révélation (≈ 4 s, rejouable)
+
+Séquence, une fois par session et rejouable avec le bouton « Rejouer » (prévu pour filmer) :
+
+| Temps | Ce qui se passe à l'écran |
+|---|---|
+| 0 s | L'annonce actuelle s'affiche, avec une pastille « Annonce actuelle ». |
+| 0,9 s | L'ancien titre est barré, puis le nouveau s'écrit. |
+| 2,5 s | Les photos glissent à leur nouvelle place, avec leur nouveau numéro. |
+| 3,7 s | L'annonce optimisée est complète. La couverture devient un curseur avant/après qui balaie automatiquement. Les puces d'amélioration s'allument au fil de la séquence. |
+
+Mise en page :
+- **Desktop** : le titre passe au-dessus des photos, pour que sa réécriture soit au premier écran.
+- **Mobile** : une couverture suivie d'une bande de miniatures, pour que la réorganisation se voie aussi.
+- **Accessibilité** : avec « réduire les animations », la page s'affiche directement dans son état final.
+
+## Studio photo (prototype, `PHOTO_STUDIO=1`, désactivé par défaut)
+
+**Principe.** Retouche non générative avec `sharp`/libvips, déjà présent dans le projet. Aucune IA, aucun service externe.
+- Corrections appliquées : balance des blancs (à mi-force, chaleur préservée), exposition, niveaux, ombres et hautes lumières, saturation +8 %, redressement automatique (±4°) détecté sur les lignes verticales, netteté.
+- Chaque sortie est une fonction des pixels d'entrée. Rien n'est ajouté ni retiré.
+
+**Garde-fous.**
+- Une photo n'est jamais assombrie, sauf si elle est réellement surexposée.
+- Une scène de nuit reste une scène de nuit : +0,3 diaphragme au maximum.
+- Une photo déjà soignée (pleine plage de tons et fort contraste, ou couleurs très travaillées comme un crépuscule pro) ne reçoit qu'une retouche légère, signalée comme telle.
+
+**Diffusion.**
+- Route `/api/photo-studio/<analyse>/<n>` : calcul à la volée et cache navigateur de 24 h.
+- **Aucune copie stockée** dans Supabase Storage.
+- Mêmes droits d'accès que le rapport.
+- Aperçu en 960 px gratuit. Fichier en 1280 px et téléchargement réservés à la version payante.
+
+**Mesures.** 27 vraies photos des 6 annonces TEST.
+
+| Indicateur | Valeur |
+|---|---|
+| Temps de traitement | médiane ~100 ms, max ~170 ms par photo (Mac M, 1280 px) |
+| Coût externe | 0 € |
+| Coût CPU Vercel estimé | < 0,0001 $ par page vue |
+
+**Contraintes.**
+- Résolution limitée à la copie stockée (1280 px, JPEG qualité 75). Une version « HD » au-delà demanderait de stocker ou de récupérer les originaux, donc du stockage en plus. Non fait.
+- Pas de correction de perspective (verticales fuyantes) : `sharp` ne fait pas de déformation projective. Il faudrait OpenCV (wasm), à étudier.
+- Gain réel mais modéré sur des photos de téléphone déjà traitées. Fort sur les photos sombres ou à dominante jaune ou verte. Quasi nul sur les photos pros, ce qui est voulu.
+
+**Option non retenue.** Services de retouche IA (relighting, HDR génératif, « virtual staging ») : interdits par le brief (risque d'inventer), et payants à l'image.
+
+## Valeur avant paiement
+
+- Les photos de l'hôte ne sont **plus jamais floutées**. L'ordre recommandé est visible gratuitement.
+- Ce qui reste payant :
+  - les variantes de titre ;
+  - la description complète ;
+  - la note et le rôle de chaque photo ;
+  - les photos retouchées en fichier, à télécharger ;
+  - le plan d'action et le diagnostic complet.
+- Les cartes « à débloquer » répétées sont supprimées. Un seul encadré d'offre est affiché, plus un CTA juste après la révélation (même offre, même prix : 7,90 €).
+
+## Qualité réelle des contenus (6 annonces TEST)
+
+- **Honnêteté.** Un titre ou une description n'est présenté comme « réécrit » que si le rapport y relève un vrai problème.
+  - Limite constatée : le modèle relève presque toujours des problèmes, même sur l'annonce 4,97★. Corriger ça demande de modifier le prompt, donc la production. À décider.
+- **Paris** : la description « prête à publier » contenait une consigne du modèle, « (précisez ici les équipements clés…) ». Ces passages sont désormais repérés et signalés à l'hôte avant publication.
+- **Bons cas** :
+  - Lille : titre tronqué « stu. » réparé ;
+  - Primelin : intérieur enfin décrit ;
+  - villa : capacité ajoutée au titre.
+- **Cas faible** : Toulouse, 2 photos sans texte. Le modèle refuse de réécrire (refus écarté par le garde-fou). La transformation se limite à la couverture et au titre.
+
+## Analyser plus de 5 photos (étude)
+
+- **Coût par photo supplémentaire** :
+  - environ +2 200 jetons d'entrée (photo de 1568 px) et environ +250 jetons de sortie (son verdict) ;
+  - soit environ +0,007 $ et environ +3 s de génération par photo.
+- **Passer à 10 photos** : environ +0,035 $ par analyse (0,08 → environ 0,115 $, soit +45 %) et environ +12 à 15 s d'attente.
+  - Variante moins chère : photos 6 à 10 réduites à 1024 px, environ +0,025 $.
+- **Contrainte** : le HTML public d'Airbnb n'expose qu'environ 8 photos. Au-delà, il faut une autre source (captures de l'hôte, ou extraction plus profonde).
+- **Recommandation** : 8 photos, à tester après le 14/12. Il faudra mesurer l'abandon pendant le chargement, qui s'allonge.

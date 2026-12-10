@@ -104,3 +104,30 @@ export async function resolveImageUrl(pathOrUrl: string): Promise<string> {
 export async function resolveImageUrls(paths: string[]): Promise<string[]> {
   return Promise.all(paths.map(resolveImageUrl));
 }
+
+/**
+ * The bytes of one stored analysis photo (photo studio, lib/photoStudio.ts):
+ * read from the private bucket with the server key, never re-uploaded.
+ * Data URLs (local demo), public files ("/demo-photos/...") and absolute URLs
+ * are read too. null when the photo cannot be read.
+ */
+export async function readStoredImage(pathOrUrl: string): Promise<Buffer | null> {
+  if (!pathOrUrl) return null;
+  if (pathOrUrl.startsWith("data:")) {
+    const comma = pathOrUrl.indexOf(",");
+    return comma > 0 ? Buffer.from(pathOrUrl.slice(comma + 1), "base64") : null;
+  }
+  if (pathOrUrl.startsWith("/")) {
+    const { readFile } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    return readFile(join(process.cwd(), "public", pathOrUrl)).catch(() => null);
+  }
+  if (pathOrUrl.startsWith("http")) {
+    const res = await fetch(pathOrUrl).catch(() => null);
+    return res?.ok ? Buffer.from(await res.arrayBuffer()) : null;
+  }
+  if (!SUPABASE_CONFIGURED) return null;
+  const { data, error } = await getSupabaseAdmin()!.storage.from(BUCKET).download(pathOrUrl);
+  if (error || !data) return null;
+  return Buffer.from(await data.arrayBuffer());
+}

@@ -26,7 +26,7 @@ import { ManageSubscriptionLink } from "@/components/result/ManageSubscriptionLi
 import { BRAND_NAME } from "@/lib/brand";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { AccessPanel, BuyAddonButton } from "@/components/result/AccessPanel";
-import { ADDON_PACK, addonPackAvailable } from "@/lib/plans";
+import { ADDON_PACK, OFFERS, addonPackAvailable, formatEur } from "@/lib/plans";
 import { isDirectLinkReport } from "@/lib/contentLink";
 import { PaymentPending } from "@/components/result/PaymentPending";
 import type { FeedbackPlan } from "@/lib/feedback";
@@ -58,6 +58,7 @@ import { buildTransformation, transformationUnlockLines } from "@/lib/transforma
 import { TransformationExperience } from "@/components/transformation/TransformationExperience";
 import { TransformationPaywall } from "@/components/transformation/TransformationPaywall";
 import { DiagnosticDetails } from "@/components/transformation/DiagnosticDetails";
+import { photoStudioEnabled } from "@/lib/photoStudio";
 import { ResultTimeSpent, TransformationVersionMark } from "@/components/transformation/TransformationTracking";
 
 export const metadata: Metadata = {
@@ -192,7 +193,8 @@ export default async function ResultPage({
           guestCapacity: analysis.guest_capacity,
         })
       : null;
-  const txLines = tx && !unlocked ? transformationUnlockLines(tx, analysis.result.weaknesses?.length ?? 0) : [];
+  const studio = Boolean(tx) && photoStudioEnabled();
+  const txLines = tx && !unlocked ? transformationUnlockLines(tx, analysis.result.weaknesses?.length ?? 0, { studio }) : [];
 
   return (
     <div className="px-5 pb-24 pt-12 sm:pt-16">
@@ -351,7 +353,14 @@ export default async function ResultPage({
           unlock, then the diagnostic as the reasons. */}
       {tx && (
         <div className="mt-2">
-          <TransformationExperience tx={tx} analysisId={id} pro={pro} canUnlock={!unlocked && !creditUsable} />
+          <TransformationExperience
+            tx={tx}
+            analysisId={id}
+            pro={pro}
+            canUnlock={!unlocked && !creditUsable}
+            studio={studio}
+            ctaLabel={`Débloquer mon annonce optimisée — ${formatEur(OFFERS.one_time.amountEur)}`}
+          />
           {!unlocked && !creditUsable && (
             <TransformationPaywall analysisId={id} lines={txLines} canceled={sp.canceled === "1"} inputMethod={resultInputMethod} />
           )}

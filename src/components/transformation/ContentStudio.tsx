@@ -102,6 +102,16 @@ export function ContentStudio({ tx, analysisId, pro, onUnlock }: { tx: Transform
         {tx.after.description && (
           <Block title="Description" kicker={nextStep()} action={<CopyButton text={tx.after.description} label="Copier la description" onCopied={copied("description")} />}>
             <div className="max-h-[340px] overflow-y-auto whitespace-pre-line rounded-2xl bg-background p-4 text-[14.5px] leading-[1.7] text-foreground/90">{tx.after.description}</div>
+            {tx.after.descriptionToFill.length > 0 && (
+              <div className="mt-3 rounded-2xl border border-[#94531a]/30 bg-[#fbeee0] p-4 text-[14px] leading-relaxed text-[#94531a]">
+                <p className="font-semibold">Avant de publier, remplace ce passage par tes vraies informations :</p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5">
+                  {tx.after.descriptionToFill.map((t) => (
+                    <li key={t}>« {t} »</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {tx.missingInformation.length > 0 && (
               <div className="mt-4 rounded-2xl border border-score-mid/30 bg-score-mid/5 p-4">
                 <p className="flex items-center gap-2 text-[13.5px] font-semibold text-foreground">

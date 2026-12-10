@@ -81,6 +81,8 @@ export interface Transformation {
   after: TxSide & {
     /** The after description is only the opening (locked page). */
     descriptionIsExcerpt: boolean;
+    /** Passages the model left for the host to fill in ("précisez ici…", "[…]"), quoted: never published as is. */
+    descriptionToFill: string[];
     /** Locked page: after.gallery shows the new cover, then the photos in their CURRENT order (the full order is paid). */
     orderLocked: boolean;
   };
@@ -140,6 +142,26 @@ export function isMetaText(text: string): boolean {
   return /\b(je ne (peux|suis) pas|je n['’]ai pas|aucune description|ne m['’]a été fourni|j['’]aurais besoin|tant que (le|la) (vrai|vraie)?\s*(texte|lien|fiche|description)|en tant qu['’]ia)/i.test(
     text.slice(0, 240)
   );
+}
+
+/** The model sometimes explains its own limits ("je ne peux pas l'évaluer") instead of the listing's: never a "why". */
+const usableReasons = (list: string[]) => list.filter((t) => !isMetaText(t) && !/(^|[\s,;:(])(je|j['’])(?=[\s\p{L}])/iu.test(t));
+
+/**
+ * Instructions the model sometimes leaves inside a "ready to publish" text:
+ * "(précisez ici les équipements clés…)", "[nombre de lits]", "XX m²". The
+ * page flags them so the host completes them before publishing (audit
+ * 2026-12-10, Paris listing).
+ */
+export function placeholdersIn(text: string): string[] {
+  const found = new Set<string>();
+  const patterns = [
+    /\((?:[^()]{0,40})?(?:précise[rz]?|indique[rz]?|ajoute[rz]?|complète[rz]?|à compléter|à préciser|exemple|ex\.)[^()]{0,160}\)/gi,
+    /\[[^\]]{2,80}\]/g,
+    /(?:XX+|xx+)[^.\n]{0,20}/g,
+  ];
+  for (const re of patterns) for (const m of text.matchAll(re)) found.add(m[0].trim());
+  return [...found].slice(0, 4);
 }
 
 const strings = (list: unknown): string[] =>
@@ -214,11 +236,11 @@ export function buildTransformation(
   const recommendedGallery = order.map(photo).filter((p): p is TxPhoto => p !== null);
   const beforeCover = currentGallery[0] ?? null;
   const afterCover = recommendedGallery[0] ?? beforeCover;
-  // Locked page: the recommended COVER is shown, the rest of the recommended
-  // order is part of the paid deliverable -- the other photos follow in their
-  // current order and the page shows them as "to unlock".
-  const afterGallery =
-    locked && afterCover ? [afterCover, ...currentGallery.filter((p) => p.n !== afterCover.n)] : recommendedGallery;
+  // The recommended order is shown on the free page too (iteration 2, owner's
+  // decision 2026-12-10: the host's own photos are never blurred). What stays
+  // paid is the explanation of each place (verdicts, notes), the retouched
+  // files and the copy-ready content.
+  const afterGallery = recommendedGallery;
   const coverChanged = Boolean(beforeCover && afterCover && afterCover.n !== beforeCover.n);
   const orderChanged =
     recommendedGallery.length > 1 && recommendedGallery.some((p, i) => currentGallery[i]?.n !== p.n);
@@ -227,7 +249,13 @@ export function buildTransformation(
   const currentTitle = ok(raw.listing_title) ?? ok(ta.current_title);
   const suggestions = strings(ta.suggested_titles).filter((t) => titleCharCount(t) <= AIRBNB_TITLE_MAX_LENGTH);
   const differing = suggestions.filter((t) => !currentTitle || comparable(t) !== comparable(currentTitle));
-  const newTitle = differing[0] ?? null;
+  // A title is only changed when the report found something to fix in it (or
+  // there is none, or it is over the limit): a good title is kept, never
+  // rewritten for the sake of showing work.
+  const titleProblems = usableReasons(strings(ta.issues));
+  const titleOverLimit = Boolean(currentTitle && titleCharCount(currentTitle) > AIRBNB_TITLE_MAX_LENGTH);
+  const titleNeedsWork = !currentTitle || titleOverLimit || titleProblems.length > 0;
+  const newTitle = titleNeedsWork ? (differing[0] ?? null) : null;
   const titleKept = Boolean(currentTitle && suggestions.length > 0 && !newTitle);
   const titleChanged = newTitle !== null;
 
@@ -236,8 +264,12 @@ export function buildTransformation(
   const fullAfter = rewritten && !isMetaText(rewritten) ? rewritten : null;
   const afterDescription = fullAfter ? (locked ? openingOf(fullAfter, LOCKED_DESCRIPTION_MAX) : fullAfter) : null;
   const beforeDescription = ok(raw.listing_description_excerpt);
+  // Same rule for the description: rewritten only when the report found a problem in it (or none was read).
+  const descriptionNeedsWork = !beforeDescription || usableReasons(strings(da.issues)).length > 0;
   const descriptionChanged =
-    afterDescription !== null && (!beforeDescription || comparable(afterDescription).slice(0, 120) !== comparable(beforeDescription).slice(0, 120));
+    descriptionNeedsWork &&
+    afterDescription !== null &&
+    (!beforeDescription || comparable(afterDescription).slice(0, 120) !== comparable(beforeDescription).slice(0, 120));
 
   if (!coverChanged && !orderChanged && !titleChanged && !descriptionChanged) return null;
 
@@ -245,8 +277,7 @@ export function buildTransformation(
   const titleIssues = strings(ta.issues);
   const descIssues = strings(da.issues);
   const changes: TxChange[] = [];
-  // The model sometimes explains its own limits ("je ne peux pas l'évaluer") instead of the listing's: never a "why".
-  const usable = (list: string[]) => list.filter((t) => !isMetaText(t) && !/(^|[\s,;:(])(je|j['’])(?=[\s\p{L}])/iu.test(t));
+  const usable = usableReasons;
   const take = (list: string[]) => {
     const u = usable(list);
     return (locked ? u.slice(0, 1) : u.slice(0, 3)).map(reason);
@@ -332,7 +363,9 @@ export function buildTransformation(
       gallery: afterGallery,
       description: afterDescription,
       descriptionIsExcerpt: Boolean(locked && fullAfter && afterDescription && afterDescription.length < fullAfter.length),
-      orderLocked: locked && orderChanged,
+      descriptionToFill: locked || !fullAfter ? [] : placeholdersIn(fullAfter),
+      // Kept for compatibility: the order is never hidden any more.
+      orderLocked: false,
     },
     titleKept,
     titleVariants: locked ? [] : differing,
@@ -351,12 +384,14 @@ export function buildTransformation(
  * counts only (same boundary as lib/paywallPlan.ts). A section the report
  * does not have is not mentioned.
  */
-export function transformationUnlockLines(tx: Transformation, weaknessCount: number): string[] {
+export function transformationUnlockLines(tx: Transformation, weaknessCount: number, opts: { studio?: boolean } = {}): string[] {
   const lines: string[] = [];
+  if (opts.studio && tx.photosAnalysed > 0)
+    lines.push(`Tes ${tx.photosAnalysed > 1 ? `${tx.photosAnalysed} photos retouchées` : "photo retouchée"} en haute qualité, à télécharger`);
   if (tx.titleVariantCount > 0)
     lines.push(tx.titleVariantCount > 1 ? `Ton nouveau titre et ${tx.titleVariantCount - 1} variante${tx.titleVariantCount > 2 ? "s" : ""}, prêts à copier` : "Ton nouveau titre, prêt à copier");
   if (tx.after.description) lines.push("Ta description complète, réécrite et prête à publier");
-  if (tx.photosAnalysed > 1) lines.push(`L'ordre de tes ${tx.photosAnalysed} premières photos, expliqué photo par photo`);
+  if (tx.photosAnalysed > 1) lines.push(`La note et le rôle de chacune de tes ${tx.photosAnalysed} photos, place par place`);
   const diag = [weaknessCount > 0 ? `${weaknessCount} point${weaknessCount > 1 ? "s" : ""} à corriger` : null, tx.actionCount > 0 ? `un plan d'action en ${tx.actionCount} étapes` : null].filter(Boolean);
   lines.push(diag.length ? `Le diagnostic complet : ${diag.join(", ")}` : "Le diagnostic complet de ton annonce");
   return lines;

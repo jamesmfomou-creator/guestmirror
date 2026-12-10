@@ -72,10 +72,13 @@ describe("buildTransformation — locked report (free page boundary)", () => {
     expect(t.after.title).toBe(r.title_analysis.suggested_titles[0]);
   });
 
-  it("the rest of the photo order is not in the payload: current order after the new cover", () => {
-    const cover = r.recommended_photo_order[0];
-    expect(t.after.gallery.map((p) => p.n)).toEqual([cover, ...[1, 2, 3, 4, 5].filter((n) => n !== cover)]);
-    expect(t.after.orderLocked).toBe(true);
+  it("the recommended order is shown (never blurred), without the paid photo verdicts", () => {
+    expect(t.after.gallery.map((p) => p.n)).toEqual(r.recommended_photo_order);
+    expect(t.after.orderLocked).toBe(false);
+    for (const p of t.after.gallery) {
+      expect(p.score).toBeNull();
+      expect(p.note).toBeNull();
+    }
   });
 
   it("never carries the other titles, the full description, photo verdicts or missing information", () => {
@@ -127,7 +130,7 @@ describe("buildTransformation — edge cases", () => {
 
   it("broken model text is never shown", () => {
     const t = buildTransformation(
-      base({ title_analysis: { current_title: "x", issues: ["<parameter name=x>"], suggested_titles: ['{"a":1}', "Studio lumineux près du Vieux-Port"] } }),
+      base({ title_analysis: { current_title: "x", issues: ["<parameter name=x>", "Titre trop court, rien sur le logement."], suggested_titles: ['{"a":1}', "Studio lumineux près du Vieux-Port"] } }),
       IMAGES,
       { locked: false }
     )!;
@@ -137,7 +140,7 @@ describe("buildTransformation — edge cases", () => {
 
   it("a title over Airbnb's limit is never proposed", () => {
     const long = "Magnifique appartement lumineux avec terrasse vue mer à Marseille";
-    const t = buildTransformation(base({ title_analysis: { current_title: "x", issues: [], suggested_titles: [long, "Terrasse vue mer à Marseille"] } }), IMAGES, { locked: false })!;
+    const t = buildTransformation(base({ title_analysis: { current_title: "x", issues: ["Titre trop court."], suggested_titles: [long, "Terrasse vue mer à Marseille"] } }), IMAGES, { locked: false })!;
     expect(t.after.title).toBe("Terrasse vue mer à Marseille");
     expect(t.titleVariants).not.toContain(long);
   });
@@ -202,5 +205,32 @@ describe("the model talking about itself is never a 'why'", () => {
     const title = t.changes.find((c) => c.kind === "title")!;
     expect(title.reasons).toEqual(["Le titre ne mentionne pas la vue mer, ton meilleur atout."]);
     expect(title.moreLocked).toBe(false);
+  });
+});
+
+describe("an already good listing is not rewritten to look busy", () => {
+  it("no problem found in the title: the title is kept, even if the model proposed others", () => {
+    const cur = "Superbe appartement au cœur de Marseille";
+    const t = buildTransformation(base({ title_analysis: { current_title: cur, issues: [], suggested_titles: ["Appartement lumineux au cœur de Marseille"] } }), IMAGES, { locked: false })!;
+    expect(t.after.title).toBe(cur);
+    expect(t.titleKept).toBe(true);
+    expect(t.changes.map((c) => c.kind)).not.toContain("title");
+  });
+  it("no problem found in the description: it is not presented as rewritten", () => {
+    const r = base();
+    r.description_analysis = { ...r.description_analysis, issues: [] };
+    const t = buildTransformation(r, IMAGES, { locked: false });
+    expect(t?.changes.map((c) => c.kind) ?? []).not.toContain("description");
+  });
+});
+
+describe("passages left to fill are flagged, never silently published", () => {
+  it("finds the model's instructions inside the rewritten description", async () => {
+    const { placeholdersIn } = await import("./transformation");
+    const t = "Le salon est lumineux. La cuisine est équipée (précisez ici les équipements clés, par exemple four, lave-vaisselle). Surface : [surface en m²].";
+    const found = placeholdersIn(t);
+    expect(found.some((f) => f.startsWith("(précisez ici"))).toBe(true);
+    expect(found).toContain("[surface en m²]");
+    expect(placeholdersIn("Appartement lumineux (2e étage, ascenseur) près du Louvre.")).toEqual([]);
   });
 });

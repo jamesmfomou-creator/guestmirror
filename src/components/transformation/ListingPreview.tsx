@@ -1,16 +1,24 @@
 "use client";
 
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { BedDouble, Bath, Check, DoorOpen, Lock, MapPin, Star, Users } from "lucide-react";
 import type { Transformation, TxChangeKind, TxPhoto } from "@/lib/transformation";
+import { BeforeAfterSlider } from "./BeforeAfterSlider";
 
 // A traveller's view of the listing -- GuestMirror's own layout, never a copy
 // of a booking platform's interface. `side` picks the listing as it is
 // ("before") or as the report would publish it ("after"). Change markers
 // (numbered dots) sit on what changed and open the explanation.
+//
+// Iteration 2 (reveal): the "after" side can play the transformation itself.
+// `phase` walks it from the current listing to the optimised one: the title
+// is struck out and rewritten, the photos glide to their new places, then
+// the cover becomes a before/after slider (new cover, retouched when the
+// photo studio is on). Designed to be filmed: about 4 seconds end to end.
 
 export type Side = "before" | "after";
+export type RevealPhase = "before" | "title" | "photos" | "done";
 
 const MARKER_ORDER: TxChangeKind[] = ["cover", "title", "description", "order"];
 
@@ -36,48 +44,105 @@ function Marker({ n, onClick, label }: { n: number; onClick: () => void; label: 
   );
 }
 
-function Photo({ p, className, alt, onOpen }: { p: TxPhoto; className?: string; alt: string; onOpen?: () => void }) {
+function Photo({ src, className, alt, onOpen }: { src: string; className?: string; alt: string; onOpen?: () => void }) {
   return (
     <button type="button" onClick={onOpen} className={`group relative block overflow-hidden bg-background-alt ${className ?? ""}`} aria-label={`Agrandir : ${alt}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={p.url} alt={alt} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" />
+      <img src={src} alt={alt} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" draggable={false} />
     </button>
+  );
+}
+
+/** Old title struck out, then the new one typed in. */
+function TitleRewrite({ from, to, className }: { from: string | null; to: string; className: string }) {
+  const [typed, setTyped] = useState(0);
+  const [struck, setStruck] = useState(!from);
+  useEffect(() => {
+    const t1 = setTimeout(() => setStruck(true), from ? 650 : 0);
+    return () => clearTimeout(t1);
+  }, [from]);
+  useEffect(() => {
+    if (!struck) return;
+    const step = Math.max(14, Math.min(32, 900 / Math.max(1, to.length)));
+    const id = setInterval(() => setTyped((v) => (v >= to.length ? v : v + 1)), step);
+    return () => clearInterval(id);
+  }, [struck, to]);
+  return (
+    <span className={`relative block ${className}`}>
+      <AnimatePresence mode="wait" initial={false}>
+        {!struck && from ? (
+          <motion.span key="from" className="relative inline" exit={{ opacity: 0, y: -6, transition: { duration: 0.18 } }}>
+            {from}
+            <motion.span
+              aria-hidden
+              className="absolute top-1/2 left-0 h-[3px] w-full origin-left rounded-full bg-accent"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.5, ease: [0.65, 0, 0.35, 1] }}
+            />
+          </motion.span>
+        ) : (
+          <motion.span key="to" initial={{ opacity: 1 }} className="inline">
+            {to.slice(0, typed)}
+            {typed < to.length && <span className="ml-0.5 inline-block h-[0.9em] w-[3px] translate-y-[0.1em] animate-pulse bg-accent" />}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </span>
   );
 }
 
 export function ListingPreview({
   tx,
   side,
-  reveal,
+  phase = "done",
   onChange,
   onPhoto,
   onUnlock,
+  enhanced,
+  sweep = false,
+  onSliderUsed,
   compact = false,
 }: {
   tx: Transformation;
   side: Side;
-  /** Play the before -> after wipe on the cover once (first view). */
-  reveal: boolean;
+  /** Reveal progress of the "after" side ("done" = static optimised listing). */
+  phase?: RevealPhase;
   onChange: (kind: TxChangeKind) => void;
   onPhoto: (p: TxPhoto, side: Side) => void;
   onUnlock?: () => void;
-  /** Side-by-side column: tighter type, stacked gallery. */
+  /** Retouched version of a photo (photo studio), or null when the studio is off. */
+  enhanced?: (p: TxPhoto) => string | null;
+  /** Play the automatic before/after pass on the cover slider (reveal). */
+  sweep?: boolean;
+  onSliderUsed?: () => void;
+  /** Side-by-side column: tighter type, cover + strip gallery. */
   compact?: boolean;
 }) {
-  const data = side === "after" ? tx.after : tx.before;
-  const showDescription = Boolean(data.description || side === "before" || tx.before.description);
+  const reduce = useReducedMotion();
   const after = side === "after";
-  const cover = data.cover;
-  const rest = data.gallery.filter((p) => p.n !== cover?.n).slice(0, 4);
+  const done = !after || phase === "done";
+  // What the "after" side shows at this point of the reveal.
+  const showsNewTitle = after && (phase === "title" || phase === "photos" || phase === "done");
+  const showsNewOrder = after && (phase === "photos" || phase === "done");
+  const data = after ? tx.after : tx.before;
+  const gallery = (showsNewOrder ? tx.after.gallery : tx.before.gallery).slice(0, 8);
+  const cover = gallery[0] ?? null;
+  const srcOf = (p: TxPhoto) => (after && done && enhanced ? (enhanced(p) ?? p.url) : p.url);
+  const showDescription = Boolean(data.description || !after || tx.before.description);
   const marker = (kind: TxChangeKind, label: string) => {
-    const n = after ? changeNumber(tx, kind) : null;
+    const n = after && done ? changeNumber(tx, kind) : null;
     return n ? <Marker n={n} label={label} onClick={() => onChange(kind)} /> : null;
   };
-  const orderBlurred = after && tx.after.orderLocked;
   const [expanded, setExpanded] = useState(false);
-  const [wiped, setWiped] = useState(false);
-  const wipeFrom = reveal && after && tx.before.cover && cover && tx.before.cover.n !== cover.n ? tx.before.cover : null;
-  const [slide, setSlide] = useState(0);
+
+  // The cover becomes a before/after slider on the optimised side when there
+  // is something to compare: a new cover, or the same photo retouched.
+  const beforeCover = tx.before.cover;
+  const coverSlider =
+    after && done && cover && beforeCover && (beforeCover.n !== cover.n || (enhanced && enhanced(cover) !== null))
+      ? { before: beforeCover.url, after: srcOf(cover) }
+      : null;
 
   const f = tx.facts;
   const factItems = [
@@ -87,129 +152,158 @@ export function ListingPreview({
     f.baths !== null && { icon: Bath, text: `${f.baths} salle${f.baths > 1 ? "s" : ""} de bain` },
   ].filter(Boolean) as { icon: typeof Users; text: string }[];
 
-  const gallery = [cover, ...rest].filter(Boolean) as TxPhoto[];
   const altFor = (p: TxPhoto, i: number) => `${after ? "Annonce optimisée" : "Annonce actuelle"}, photo ${i + 1} (ta photo ${p.n})`;
+  const layoutTransition = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 170, damping: 24, mass: 0.9 };
+  const reorderBadge = (p: TxPhoto, i: number) =>
+    after && phase === "photos" && tx.before.gallery.findIndex((b) => b.n === p.n) !== i ? (
+      <motion.span
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        className="absolute top-2 left-2 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1.5 text-[12px] font-bold text-white shadow"
+      >
+        {i + 1}
+      </motion.span>
+    ) : null;
 
-  return (
-    <article className="overflow-hidden rounded-[28px] border border-border bg-card shadow-[0_30px_80px_-50px_rgba(28,26,23,0.45)]" aria-label={after ? "Ton annonce optimisée" : "Ton annonce actuelle"}>
-      {/* ---------------- Photos ---------------- */}
-      {gallery.length > 0 && (
-        <div className="relative">
-          {/* Mobile and side-by-side: one photo at a time, swipe. */}
-          <div className={compact ? "" : "sm:hidden"}>
-            <div
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                setSlide(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
-              }}
-              className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {gallery.map((p, i) => (
-                <div key={`${side}-${p.n}`} className="relative aspect-[4/3] w-full shrink-0 snap-center">
-                  <Photo p={p} alt={altFor(p, i)} className={`h-full w-full ${i > 0 && orderBlurred ? "[&_img]:blur-md [&_img]:scale-110" : ""}`} onOpen={() => onPhoto(p, side)} />
-                  {i === 0 && wipeFrom && !wiped && (
-                    <div
-                      className="gm-cover-wipe pointer-events-none absolute inset-0"
-                      onAnimationEnd={() => setWiped(true)}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={wipeFrom.url} alt="" className="h-full w-full object-cover" />
-                    </div>
-                  )}
-                  {i > 0 && orderBlurred && i === 1 && (
-                    <span className="absolute inset-x-0 bottom-3 mx-auto flex w-fit items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[12px] font-semibold text-white backdrop-blur">
-                      <Lock size={12} /> Nouvel ordre à débloquer
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-            {gallery.length > 1 && (
-              <span className="absolute right-3 bottom-3 rounded-full bg-black/55 px-2.5 py-1 text-[12px] font-semibold text-white tabular-nums backdrop-blur">
-                {slide + 1} / {gallery.length}
+  const coverBlock = (cls: string, rounded: string) =>
+    cover ? (
+      coverSlider ? (
+        <BeforeAfterSlider
+          before={coverSlider.before}
+          after={coverSlider.after}
+          alt="Couverture de l'annonce"
+          sweep={sweep}
+          className={`${cls} ${rounded}`}
+          onUsed={onSliderUsed}
+        />
+      ) : (
+        <Photo src={srcOf(cover)} alt={altFor(cover, 0)} className={`h-full w-full ${rounded}`} onOpen={() => onPhoto(cover, side)} />
+      )
+    ) : null;
+
+  // ---- Cover + strip (mobile, and the side-by-side columns).
+  const strip = (
+    <div>
+      <motion.div layout="position" className="relative aspect-[4/3] w-full overflow-hidden">
+        <motion.div key={`cover-${cover?.n}`} layoutId={`${side}-tile-${cover?.n}`} transition={layoutTransition} className="h-full w-full">
+          {coverBlock("h-full w-full", "")}
+        </motion.div>
+      </motion.div>
+      {gallery.length > 1 && (
+        <div className="grid grid-cols-5 gap-1.5 px-2 pt-2">
+          {gallery.slice(1, 6).map((p, i) => (
+            <motion.div key={p.n} layoutId={`${side}-tile-${p.n}`} transition={layoutTransition} className="relative aspect-square overflow-hidden rounded-lg">
+              <Photo src={srcOf(p)} alt={altFor(p, i + 1)} className="h-full w-full" onOpen={() => onPhoto(p, side)} />
+              {reorderBadge(p, i + 1)}
+            </motion.div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  // ---- Desktop mosaic (cover + up to 4), same tiles so they glide too.
+  const shown = gallery.slice(0, gallery.length >= 5 ? 5 : gallery.length >= 3 ? 3 : gallery.length);
+  const mosaic = (
+    <div
+      className={`hidden h-[400px] gap-2 p-2 sm:grid ${
+        shown.length >= 5 ? "grid-cols-4 grid-rows-2" : shown.length >= 3 ? "grid-cols-3 grid-rows-2" : shown.length === 2 ? "grid-cols-3 grid-rows-1" : "grid-cols-1"
+      }`}
+    >
+      {shown.map((p, i) => {
+        const n = shown.length;
+        const cls =
+          i === 0
+            ? n === 1
+              ? "rounded-[22px]"
+              : n === 2
+                ? "col-span-2 rounded-l-[22px]"
+                : "col-span-2 row-span-2 rounded-l-[22px]"
+            : n === 2
+              ? "rounded-r-[22px]"
+              : n === 3
+                ? i === 1
+                  ? "rounded-tr-[22px]"
+                  : "rounded-br-[22px]"
+                : i === 2
+                  ? "rounded-tr-[22px]"
+                  : i === 4
+                    ? "rounded-br-[22px]"
+                    : "";
+        return (
+          <motion.div key={p.n} layoutId={`${side}-m-${p.n}`} transition={layoutTransition} className={`relative overflow-hidden ${cls}`}>
+            {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p)} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} />}
+            {i > 0 && reorderBadge(p, i)}
+            {i === n - 1 && gallery.length > n && (
+              <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-foreground">
+                +{gallery.length - n} photo{gallery.length - n > 1 ? "s" : ""}
               </span>
             )}
-          </div>
+          </motion.div>
+        );
+      })}
+    </div>
+  );
 
-          {/* Desktop: mosaic, cover first (layout adapts to 1-5 photos). */}
-          {!compact && (
-            <div
-              className={`hidden h-[420px] gap-2 p-2 sm:grid ${
-                gallery.length >= 5 ? "grid-cols-4 grid-rows-2" : gallery.length >= 3 ? "grid-cols-3 grid-rows-2" : gallery.length === 2 ? "grid-cols-3 grid-rows-1" : "grid-cols-1"
-              }`}
-            >
-              {gallery.slice(0, gallery.length >= 5 ? 5 : gallery.length >= 3 ? 3 : gallery.length).map((p, i, shown) => {
-                const n = shown.length;
-                const cls =
-                  i === 0
-                    ? n === 1
-                      ? "rounded-[22px]"
-                      : n === 2
-                        ? "col-span-2 rounded-l-[22px]"
-                        : "col-span-2 row-span-2 rounded-l-[22px]"
-                    : n === 2
-                      ? "rounded-r-[22px]"
-                      : n === 3
-                        ? i === 1
-                          ? "rounded-tr-[22px]"
-                          : "rounded-br-[22px]"
-                        : i === 2
-                          ? "rounded-tr-[22px]"
-                          : i === 4
-                            ? "rounded-br-[22px]"
-                            : "";
-                return (
-                  <div key={`${side}-m-${p.n}`} className={`relative overflow-hidden ${cls}`}>
-                    <Photo p={p} alt={altFor(p, i)} className={`h-full w-full ${i > 0 && orderBlurred ? "[&_img]:blur-md [&_img]:scale-110" : ""}`} onOpen={() => onPhoto(p, side)} />
-                    {i === 0 && wipeFrom && !wiped && (
-                      <div
-                        className="gm-cover-wipe pointer-events-none absolute inset-0"
-                        onAnimationEnd={() => setWiped(true)}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={wipeFrom.url} alt="" className="h-full w-full object-cover" />
-                      </div>
-                    )}
-                    {i === 1 && orderBlurred && (
-                      <button type="button" onClick={onUnlock} className="absolute inset-0 z-10 flex items-end justify-start p-3" aria-label="Débloquer le nouvel ordre de tes photos">
-                        <span className="flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[12px] font-semibold text-white backdrop-blur">
-                          <Lock size={12} /> Nouvel ordre à débloquer
-                        </span>
-                      </button>
-                    )}
-                    {i === n - 1 && gallery.length > n && (
-                      <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-foreground">
-                        +{gallery.length - n} photo{gallery.length - n > 1 ? "s" : ""}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+  const titleClass = `font-display font-semibold tracking-tight text-foreground ${compact ? "text-[20px] leading-snug" : "text-[24px] leading-[1.2] sm:text-[30px]"}`;
+  const newTitle = tx.after.title;
+  const titleNode =
+    after && showsNewTitle && phase !== "done" && newTitle && newTitle !== tx.before.title ? (
+      <TitleRewrite key="rewrite" from={tx.before.title} to={newTitle} className={titleClass} />
+    ) : (
+      <h2 className={titleClass}>{(showsNewTitle ? newTitle : tx.before.title) ?? <span className="text-muted">Titre non lu sur l&apos;annonce</span>}</h2>
+    );
 
-          <div className={`absolute top-4 left-4 flex items-center gap-2 ${compact ? "" : "sm:top-6 sm:left-6"}`}>
-            {marker("cover", "nouvelle couverture")}
-            {after && changeNumber(tx, "cover") && (
-              <span className="rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-foreground backdrop-blur">Nouvelle couverture</span>
-            )}
-          </div>
-          {after && changeNumber(tx, "order") && !compact && (
-            <div className="absolute top-4 right-4 hidden sm:block">{marker("order", "photos réordonnées")}</div>
-          )}
+  return (
+    <article
+      className="relative overflow-hidden rounded-[28px] border border-border bg-card shadow-[0_30px_80px_-50px_rgba(28,26,23,0.45)]"
+      aria-label={after ? "Ton annonce optimisée" : "Ton annonce actuelle"}
+    >
+      {/* State pill: says which listing is on screen (the reveal starts from the current one). */}
+      <div className="pointer-events-none absolute top-4 left-4 z-20 flex items-center gap-2 sm:top-5 sm:left-5">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={after && phase !== "before" ? "after" : "before"}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold shadow-sm backdrop-blur ${
+              after && phase !== "before" ? "bg-accent text-white" : "bg-white/90 text-foreground"
+            }`}
+          >
+            {after && phase !== "before" ? (phase === "done" ? "Annonce optimisée" : "Optimisation…") : "Annonce actuelle"}
+          </motion.span>
+        </AnimatePresence>
+        <span className="pointer-events-auto">{marker("cover", "nouvelle couverture")}</span>
+      </div>
+      {after && done && changeNumber(tx, "order") && !compact && (
+        <div className="absolute top-5 right-5 z-20 hidden sm:block">{marker("order", "photos réordonnées")}</div>
+      )}
+
+      {/* Desktop: title above the photos, so its rewrite is on the first screen. */}
+      {!compact && (
+        <div className="hidden items-start gap-3 px-8 pt-16 pb-3 sm:flex">
+          <div className="min-w-0 flex-1">{titleNode}</div>
+          <span className="mt-1">{marker("title", "titre optimisé")}</span>
         </div>
+      )}
+
+      {/* ---------------- Photos ---------------- */}
+      {gallery.length > 0 && (
+        <LayoutGroup id={`gallery-${side}`}>
+          <div className={compact ? "" : "sm:hidden"}>{strip}</div>
+          {!compact && mosaic}
+        </LayoutGroup>
       )}
 
       {/* ---------------- Text ---------------- */}
       <div className={compact ? "p-5" : "p-5 sm:p-8"}>
-        <div className="flex items-start gap-3">
-          <h2 className={`font-display font-semibold tracking-tight text-foreground ${compact ? "text-[20px] leading-snug" : "text-[24px] leading-[1.2] sm:text-[30px]"}`}>
-            {data.title ?? <span className="text-muted">Titre non lu sur l&apos;annonce</span>}
-          </h2>
+        <div className={`flex items-start gap-3 ${compact ? "" : "sm:hidden"}`}>
+          <div className="min-w-0 flex-1">{titleNode}</div>
           <span className="mt-1">{marker("title", "titre optimisé")}</span>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted">
+        <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted ${compact ? "mt-3" : "mt-3 sm:mt-0"}`}>
           {f.city && (
             <span className="inline-flex items-center gap-1.5">
               <MapPin size={14} /> {f.city}
@@ -227,66 +321,70 @@ export function ListingPreview({
           )}
         </div>
 
-        {after && tx.highlights.length > 0 && (
-          <ul className={`mt-6 grid gap-2.5 border-t border-border py-5 sm:grid-cols-2 ${showDescription ? "border-b" : ""}`}>
-            {tx.highlights.map((h) => (
-              <li key={h} className="flex items-start gap-2.5 text-[14.5px] leading-snug text-foreground">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-score-high/12 text-score-high">
-                  <Check size={12} strokeWidth={3} />
-                </span>
-                {h}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* After side without a usable rewrite (none, or the model's refusal): the current text is kept, said as such; nothing at all if none. */}
-        {showDescription && (
-        <div className={`relative ${after && tx.highlights.length > 0 ? "mt-5" : "mt-6"}`}>
-          <div className="mb-2 flex items-center gap-2">
-            <h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-2">À propos de ce logement</h3>
-            {marker("description", "description réécrite")}
-          </div>
-          {data.description ? (
-            <>
-              <div
-                className={`whitespace-pre-line text-[15.5px] leading-[1.7] text-foreground/90 ${!after || tx.after.descriptionIsExcerpt || expanded ? "" : "line-clamp-[8]"}`}
-              >
-                {data.description}
-              </div>
-              {after && tx.after.descriptionIsExcerpt && (
-                <div className="relative mt-1">
-                  <div aria-hidden className="space-y-2 select-none">
-                    <div className="h-3 w-[92%] rounded-full bg-background-alt" />
-                    <div className="h-3 w-[86%] rounded-full bg-background-alt" />
-                    <div className="h-3 w-[64%] rounded-full bg-background-alt" />
-                  </div>
-                  <button type="button" onClick={onUnlock} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-accent-hover hover:underline">
-                    <Lock size={13} /> La suite de ta description est prête
-                  </button>
-                </div>
-              )}
-              {after && !tx.after.descriptionIsExcerpt && (data.description.length > 600 || data.description.split("\n").length > 6) && (
-                <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-2 text-[14px] font-semibold text-foreground underline underline-offset-4">
-                  {expanded ? "Réduire" : "Lire toute la description"}
-                </button>
-              )}
-              {!after && <p className="mt-2 text-[12.5px] text-muted-2">Début de ta description actuelle, telle que lue sur l&apos;annonce.</p>}
-            </>
-          ) : after && tx.before.description ? (
-            <>
-              <p className="whitespace-pre-line text-[15.5px] leading-[1.7] text-foreground/90">{tx.before.description}</p>
-              <p className="mt-2 text-[12.5px] text-muted-2">Ta description actuelle, conservée : ce rapport ne propose pas de réécriture.</p>
-            </>
-          ) : (
-            <p className="text-[14.5px] text-muted">Ta description actuelle n&apos;a pas été conservée pour cette analyse.</p>
+        <motion.div initial={false} animate={{ opacity: done ? 1 : 0.35 }} transition={{ duration: 0.4 }}>
+          {after && tx.highlights.length > 0 && (
+            <ul className={`mt-6 grid gap-2.5 border-t border-border py-5 sm:grid-cols-2 ${showDescription ? "border-b" : ""}`}>
+              {tx.highlights.map((h) => (
+                <li key={h} className="flex items-start gap-2.5 text-[14.5px] leading-snug text-foreground">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-score-high/12 text-score-high">
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                  {h}
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-        )}
+
+          {/* After side without a usable rewrite (none, or the model's refusal): the current text is kept, said as such; nothing at all if none. */}
+          {showDescription && (
+            <div className={`relative ${after && tx.highlights.length > 0 ? "mt-5" : "mt-6"}`}>
+              <div className="mb-2 flex items-center gap-2">
+                <h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-2">À propos de ce logement</h3>
+                {marker("description", "description réécrite")}
+              </div>
+              {data.description ? (
+                <>
+                  <div className={`whitespace-pre-line text-[15.5px] leading-[1.7] text-foreground/90 ${!after || tx.after.descriptionIsExcerpt || expanded ? "" : "line-clamp-[8]"}`}>
+                    {data.description}
+                  </div>
+                  {after && tx.after.descriptionIsExcerpt && (
+                    <div className="relative mt-1">
+                      <div aria-hidden className="space-y-2 select-none">
+                        <div className="h-3 w-[92%] rounded-full bg-background-alt" />
+                        <div className="h-3 w-[86%] rounded-full bg-background-alt" />
+                        <div className="h-3 w-[64%] rounded-full bg-background-alt" />
+                      </div>
+                      {onUnlock && (
+                        <button type="button" onClick={onUnlock} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-accent-hover hover:underline">
+                          <Lock size={13} /> La suite de ta description est prête
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {after && !tx.after.descriptionIsExcerpt && (data.description.length > 600 || data.description.split("\n").length > 6) && (
+                    <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-2 text-[14px] font-semibold text-foreground underline underline-offset-4">
+                      {expanded ? "Réduire" : "Lire toute la description"}
+                    </button>
+                  )}
+                  {!after && <p className="mt-2 text-[12.5px] text-muted-2">Début de ta description actuelle, telle que lue sur l&apos;annonce.</p>}
+                </>
+              ) : after && tx.before.description ? (
+                <>
+                  <p className="whitespace-pre-line text-[15.5px] leading-[1.7] text-foreground/90">{tx.before.description}</p>
+                  <p className="mt-2 text-[12.5px] text-muted-2">Ta description actuelle, conservée : l&apos;analyse ne relève rien à y corriger.</p>
+                </>
+              ) : (
+                <p className="text-[14.5px] text-muted">Ta description actuelle n&apos;a pas été conservée pour cette analyse.</p>
+              )}
+            </div>
+          )}
+        </motion.div>
 
         <p className="mt-8 border-t border-border pt-4 text-[12px] leading-relaxed text-muted-2">
-          {after ? "Prévisualisation générée par GuestMirror à partir de ton annonce et de tes propres photos." : "Ton annonce telle que GuestMirror l'a lue."} Rien
-          n&apos;est publié. GuestMirror n&apos;est pas affilié à Airbnb.
+          {after
+            ? `Prévisualisation générée par GuestMirror à partir de ton annonce et de tes propres photos${enhanced ? " (retouches de lumière et de couleurs uniquement, rien n'est ajouté)" : ""}.`
+            : "Ton annonce telle que GuestMirror l'a lue."}{" "}
+          Rien n&apos;est publié. GuestMirror n&apos;est pas affilié à Airbnb.
         </p>
       </div>
     </article>

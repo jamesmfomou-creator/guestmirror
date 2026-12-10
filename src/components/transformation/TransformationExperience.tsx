@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, ChevronRight, Columns2, Image as ImageIcon, Lock, Maximize2, PenLine, Rows3, Type, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Columns2, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
 import type { Transformation, TxChange, TxChangeKind, TxPhoto } from "@/lib/transformation";
-import { ListingPreview, changeNumber, type Side } from "./ListingPreview";
+import { ListingPreview, changeNumber, type RevealPhase, type Side } from "./ListingPreview";
 import { ContentStudio } from "./ContentStudio";
+import { PhotoStudio, studioUrl } from "./PhotoStudio";
 
 // GuestMirror 3.0 result (result_version transformation_v1). Order of the
 // page, owner's brief: 1. discover the optimised listing, 2. see the
@@ -31,22 +32,43 @@ export function TransformationExperience({
   analysisId,
   pro = false,
   canUnlock,
+  studio = false,
+  ctaLabel,
 }: {
   tx: Transformation;
   analysisId: string;
   pro?: boolean;
   /** A purchase is possible on this page (no Conciergerie credit, not unlocked). */
   canUnlock: boolean;
+  /** Photo studio prototype on (PHOTO_STUDIO=1): retouched photos on the optimised side. */
+  studio?: boolean;
+  /** Unlock button text right after the reveal (same offer and price as the paywall). */
+  ctaLabel?: string;
 }) {
   const [side, setSide] = useState<Side>("after");
   const [split, setSplit] = useState(false);
   const [active, setActive] = useState<TxChange | null>(null);
   const [photo, setPhoto] = useState<{ p: TxPhoto; side: Side } | null>(null);
   const [present, setPresent] = useState(false);
-  const [reveal, setReveal] = useState(false);
   const reduce = useReducedMotion();
-
-  // The reveal (before -> after wipe on the cover) plays once per report and browser.
+  // Reveal (iteration 2): current listing -> title rewritten -> photos glide to their new places -> optimised
+  // listing with the cover before/after slider. ~4 s, once per report and browser session; "Rejouer" plays it again
+  // (also what a host films). `run` counts plays: 0 = static page (already seen, or reduced motion).
+  const [phase, setPhase] = useState<RevealPhase>("done");
+  const [run, setRun] = useState(0);
+  const timers = useRef<number[]>([]);
+  const play = useCallback(() => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    setSide("after");
+    setSplit(false);
+    setPhase("before");
+    setRun((r) => r + 1);
+    timers.current = [
+      window.setTimeout(() => setPhase("title"), 900),
+      window.setTimeout(() => setPhase("photos"), 2500),
+      window.setTimeout(() => setPhase("done"), 3700),
+    ];
+  }, []);
   useEffect(() => {
     // sessionStorage only exists in the browser: decided after hydration, on the next frame.
     const key = `gm_tx_revealed_${analysisId}`;
@@ -54,15 +76,28 @@ export function TransformationExperience({
     try {
       seen = Boolean(sessionStorage.getItem(key));
     } catch {}
-    if (seen) return;
+    if (seen || reduce) return;
     const frame = requestAnimationFrame(() => {
-      setReveal(true);
+      play();
       try {
         sessionStorage.setItem(key, "1");
       } catch {}
     });
-    return () => cancelAnimationFrame(frame);
-  }, [analysisId]);
+    const pending = timers.current;
+    return () => {
+      cancelAnimationFrame(frame);
+      pending.forEach((t) => window.clearTimeout(t));
+    };
+  }, [analysisId, play, reduce]);
+  // Retouched photos are fetched while the reveal runs, so the slider has them when it appears.
+  useEffect(() => {
+    if (!studio || run === 0) return;
+    for (const p of tx.after.gallery.slice(0, 5)) {
+      const img = new Image();
+      img.src = studioUrl(analysisId, p);
+    }
+  }, [studio, run, tx, analysisId]);
+  const enhanced = studio ? (p: TxPhoto) => studioUrl(analysisId, p) : undefined;
 
   const ref = useInViewOnce<HTMLElement>(() => {
     track("transformation_viewed", {
@@ -140,36 +175,67 @@ export function TransformationExperience({
     <ListingPreview
       tx={tx}
       side={s}
-      reveal={reveal && s === "after" && !compact}
+      phase={s === "after" && !compact ? phase : "done"}
+      sweep={s === "after" && !compact && run > 0}
+      enhanced={enhanced}
       compact={compact}
       onChange={(k) => openChange(k, "marker")}
       onPhoto={openPhoto}
       onUnlock={canUnlock ? () => unlock("preview") : undefined}
+      onSliderUsed={() => track("photo_studio_slider_used", { analysisId, photo: tx.after.cover?.n ?? null, from: "cover" })}
     />
   );
 
+  // What changed, as chips that light up while the reveal runs.
+  const chips: { key: string; label: string; at: RevealPhase }[] = [
+    ...(tx.changes.some((c) => c.kind === "title") ? [{ key: "title", label: "Titre réécrit", at: "title" as const }] : []),
+    ...(tx.changes.some((c) => c.kind === "cover") ? [{ key: "cover", label: "Nouvelle couverture", at: "photos" as const }] : []),
+    ...(tx.changes.some((c) => c.kind === "order") ? [{ key: "order", label: "Photos réordonnées", at: "photos" as const }] : []),
+    ...(studio ? [{ key: "studio", label: "Photos retouchées", at: "done" as const }] : []),
+    ...(tx.changes.some((c) => c.kind === "description") ? [{ key: "description", label: "Description réécrite", at: "done" as const }] : []),
+  ];
+  const PHASES: RevealPhase[] = ["before", "title", "photos", "done"];
+  const lit = (at: RevealPhase) => PHASES.indexOf(phase) >= PHASES.indexOf(at);
+
   return (
     <section ref={ref} className="mx-auto max-w-5xl" aria-labelledby="tx-heading" data-transformation>
-      {/* ---------------- Reveal heading ---------------- */}
-      <motion.div
-        initial={reduce ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="text-center"
-      >
-        <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-accent-hover">{pro ? "Annonce optimisée par GuestMirror" : "Ton annonce, transformée"}</p>
-        <h1 id="tx-heading" className="mx-auto mt-3 max-w-2xl font-display text-[32px] font-semibold leading-[1.08] tracking-tight text-foreground sm:text-[46px]">
-          {pro ? "La meilleure version de cette annonce est prête." : "La meilleure version de ton annonce est prête."}
+      {/* ---------------- Reveal heading (compact: the listing is the show) ---------------- */}
+      <div className="text-center">
+        <p className="text-[12.5px] font-semibold uppercase tracking-[0.14em] text-accent-hover">{pro ? "Annonce transformée par GuestMirror" : "Ton annonce, transformée par GuestMirror"}</p>
+        <h1 id="tx-heading" className="mx-auto mt-2 max-w-2xl font-display text-[27px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-[38px]">
+          {pro ? "Voici cette annonce, optimisée." : "Voici ton annonce, optimisée."}
         </h1>
-        <p className="mx-auto mt-4 max-w-xl text-[16px] leading-relaxed text-muted">
-          {tx.changes.length} {tx.changes.length > 1 ? "améliorations concrètes, faites" : "amélioration concrète, faite"} avec {pro ? "les" : "tes"} propres photos et {pro ? "le" : "ton"} propre
-          logement. Bascule pour comparer.
-        </p>
-      </motion.div>
+        <ul className="mx-auto mt-4 flex max-w-2xl flex-wrap justify-center gap-2" aria-label="Améliorations">
+          {chips.map((c) => (
+            <motion.li
+              key={c.key}
+              initial={false}
+              animate={lit(c.at) ? { opacity: 1, scale: 1 } : { opacity: 0.35, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 420, damping: 26 }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
+                lit(c.at) ? "bg-accent-soft text-accent-hover" : "bg-background-alt text-muted"
+              }`}
+            >
+              {c.key === "studio" ? <Sparkles size={13} /> : <Check size={13} strokeWidth={3} />} {c.label}
+            </motion.li>
+          ))}
+        </ul>
+      </div>
 
       {/* ---------------- Controls ---------------- */}
-      <div className="sticky top-3 z-30 mt-8 flex items-center justify-center gap-2">
+      <div className="sticky top-3 z-30 mt-5 flex items-center justify-center gap-2">
         {!split && toggle}
+        <button
+          type="button"
+          onClick={() => {
+            play();
+            track("transformation_replayed", { analysisId });
+          }}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2.5 text-[13.5px] font-semibold text-foreground shadow-sm hover:border-foreground/30"
+          aria-label="Rejouer la transformation"
+        >
+          <RotateCcw size={15} /> <span className="hidden sm:inline">Rejouer</span>
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -235,6 +301,36 @@ export function TransformationExperience({
         )}
       </div>
 
+      {/* ---------------- Right after the reveal: the offer (free page only) ---------------- */}
+      {canUnlock && ctaLabel && (
+        <motion.div
+          initial={false}
+          animate={phase === "done" ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+          transition={{ duration: 0.35 }}
+          className="mx-auto mt-5 flex max-w-3xl flex-col items-center gap-3 rounded-[22px] bg-foreground p-4 text-center sm:flex-row sm:p-5 sm:text-left"
+        >
+          <p className="flex-1 text-[15px] font-semibold leading-snug text-white">
+            {pro ? "Cette annonce optimisée est prête à publier." : "Ton annonce optimisée est prête à publier."}
+            <span className="block text-[13.5px] font-normal text-white/70">
+              Titres, description complète{studio ? ", photos retouchées en HD" : ""} et plan d&apos;action.
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              track("transformation_cta_clicked", { analysisId, from: "after_reveal" });
+              unlock("after_reveal");
+            }}
+            className="w-full shrink-0 rounded-full bg-accent px-5 py-3 text-[15px] font-semibold text-white shadow-[0_10px_30px_-10px_rgba(217,103,63,0.9)] hover:bg-accent-hover sm:w-auto"
+          >
+            {ctaLabel}
+          </button>
+        </motion.div>
+      )}
+
+      {/* ---------------- Photo studio (prototype) ---------------- */}
+      {studio && <PhotoStudio tx={tx} analysisId={analysisId} onUnlock={canUnlock ? () => unlock("studio_photo") : undefined} />}
+
       {/* ---------------- What changed ---------------- */}
       <div className="mx-auto mt-12 max-w-3xl">
         <h2 className="font-display text-[22px] font-semibold tracking-tight text-foreground sm:text-[26px]">Ce que GuestMirror a changé</h2>
@@ -265,7 +361,8 @@ export function TransformationExperience({
       </div>
 
       {/* ---------------- Ready-to-publish content ---------------- */}
-      <ContentStudio tx={tx} analysisId={analysisId} pro={pro} onUnlock={canUnlock ? () => unlock("studio") : undefined} />
+      {/* Locked: no repeated "to unlock" cards -- the paywall lists what the report contains. */}
+      {!tx.locked && <ContentStudio tx={tx} analysisId={analysisId} pro={pro} onUnlock={canUnlock ? () => unlock("studio") : undefined} />}
 
       {/* ---------------- Change sheet ---------------- */}
       <AnimatePresence>
@@ -386,7 +483,7 @@ function ChangeDetail({ tx, change, canUnlock, onUnlock }: { tx: Transformation;
                       <img
                         src={p.url}
                         alt=""
-                        className={`aspect-square w-full rounded-lg object-cover ${s === "after" && tx.after.orderLocked && i > 0 ? "blur-sm" : ""}`}
+                        className="aspect-square w-full rounded-lg object-cover"
                       />
                       <span className="absolute top-1 left-1 rounded-full bg-black/60 px-1.5 text-[10.5px] font-semibold text-white">{i + 1}</span>
                     </div>
