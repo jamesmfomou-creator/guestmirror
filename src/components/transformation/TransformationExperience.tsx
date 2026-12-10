@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { preload as preloadResource } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Check, ChevronRight, Columns2, FastForward, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
 import { track } from "@/lib/analytics";
@@ -88,8 +89,8 @@ export function TransformationExperience({
     const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
     const alive = () => token.current === me;
     // The retouched photos must be on screen when the sweep starts: fetched now, the current listing stays at
-    // least 1.6 s, at most 4 s (a cold server), and the retouch step is skipped if they are still not there.
-    const ready = studio ? preload(tx.after.gallery.slice(0, 6).map((p) => studioUrl(analysisId, p)), 4000) : Promise.resolve(false);
+    // least 1.6 s, at most 5 s (a cold server), and the retouch step is skipped if they are still not there.
+    const ready = studio ? preload(tx.after.gallery.slice(0, 6).map((p) => studioUrl(analysisId, p)), 5000) : Promise.resolve(false);
     const [loaded] = await Promise.all([ready, wait(1600)]);
     if (!alive()) return;
     if (loaded) {
@@ -153,6 +154,9 @@ export function TransformationExperience({
   const playing = phase !== "done";
   const steps: RevealPhase[] = ["before", ...(studio ? (["retouch"] as const) : []), ...(hasCoverOrOrder ? (["photos"] as const) : []), ...(hasTitle ? (["title"] as const) : []), "done"];
   const enhanced = studio ? (p: TxPhoto) => studioUrl(analysisId, p) : undefined;
+  // Retouched photos requested from the HTML itself (<link rel="preload">), before the page is even interactive:
+  // on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them.
+  if (studio) for (const p of tx.after.gallery.slice(0, 6)) preloadResource(studioUrl(analysisId, p), { as: "image", fetchPriority: "high" });
 
   const ref = useInViewOnce<HTMLElement>(() => {
     track("transformation_viewed", {
