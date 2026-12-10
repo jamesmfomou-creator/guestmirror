@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "crypto";
+import { isPlaceholderValue } from "@/lib/placeholderValue";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -371,7 +372,7 @@ export async function listAnalysesByEmail(email: string): Promise<AnalysisSummar
   const wanted = email.trim().toLowerCase();
   if (!wanted) return [];
   const summarize = (r: { id: string; created_at: string; overall_score: unknown; city: unknown; is_unlocked: unknown; listing_title?: unknown; current_title?: unknown }): AnalysisSummary => {
-    const pick = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 140) : null);
+    const pick = (v: unknown) => (typeof v === "string" && v.trim() && !isPlaceholderValue(v) ? v.trim().slice(0, 140) : null);
     return {
       id: r.id,
       createdAt: r.created_at,

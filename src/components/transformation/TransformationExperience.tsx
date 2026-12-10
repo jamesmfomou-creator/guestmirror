@@ -71,7 +71,9 @@ export function TransformationExperience({
   // order and cover -> title rewritten -> optimised listing, the cover slider sweeping before/after. Plays once per
   // report and browser session; "Passer" skips it, "Rejouer" plays it again (what a host films), and automatic play
   // can be switched off (remembered on this device). Reduced motion: static page. `run` counts plays.
-  const [phase, setPhase] = useState<RevealPhase>("done");
+  // Server render starts on the current listing (a first visit plays the reveal: no flash of the end state); the
+  // browser jumps straight to the optimised listing when the reveal is not played.
+  const [phase, setPhase] = useState<RevealPhase>("before");
   const [run, setRun] = useState(0);
   const [autoplay, setAutoplay] = useState(true);
   const token = useRef(0);
@@ -123,7 +125,10 @@ export function TransformationExperience({
     } catch {}
     const frame = requestAnimationFrame(() => {
       if (off) setAutoplay(false);
-      if (seen || off || reduce) return;
+      if (seen || off || reduce) {
+        setPhase("done");
+        return;
+      }
       void play();
       try {
         sessionStorage.setItem(key, "1");
