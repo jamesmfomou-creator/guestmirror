@@ -30,3 +30,20 @@ describe("EMAIL_DELIVERY_DISABLED", () => {
     expect(String(fetchSpy.mock.calls[0][0])).toBe("https://api.resend.com/emails");
   });
 });
+
+describe("STAGING_SHOW_ACCESS_CODES", () => {
+  it("is on only with both switches (production sets neither)", async () => {
+    const cases: [Record<string, string>, boolean][] = [
+      [{ EMAIL_DELIVERY_DISABLED: "1", STAGING_SHOW_ACCESS_CODES: "1" }, true],
+      [{ EMAIL_DELIVERY_DISABLED: "", STAGING_SHOW_ACCESS_CODES: "1" }, false],
+      [{ EMAIL_DELIVERY_DISABLED: "1", STAGING_SHOW_ACCESS_CODES: "" }, false],
+    ];
+    for (const [env, expected] of cases) {
+      vi.resetModules();
+      vi.unstubAllEnvs();
+      for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+      const mod = await import("@/lib/env");
+      expect(mod.STAGING_SHOW_ACCESS_CODES).toBe(expected);
+    }
+  });
+});

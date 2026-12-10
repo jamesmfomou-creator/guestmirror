@@ -17,3 +17,9 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:30
 // through lib/email.ts, which checks EMAIL_CONFIGURED. Never set in production.
 export const EMAIL_DELIVERY_DISABLED = process.env.EMAIL_DELIVERY_DISABLED === "1";
 export const EMAIL_CONFIGURED = Boolean(process.env.RESEND_API_KEY) && !EMAIL_DELIVERY_DISABLED;
+// Staging only: with no email leaving (EMAIL_DELIVERY_DISABLED=1), verification
+// codes are returned to the browser and pre-filled, so the owner can walk the
+// whole customer journey (Mon espace, rights, Pro signup). Needs BOTH switches;
+// production sets neither.
+export const STAGING_SHOW_ACCESS_CODES =
+  EMAIL_DELIVERY_DISABLED && process.env.STAGING_SHOW_ACCESS_CODES === "1";

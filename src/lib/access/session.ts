@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
-import { DEMO_MODE, EMAIL_CONFIGURED } from "@/lib/env";
+import { DEMO_MODE, EMAIL_CONFIGURED, STAGING_SHOW_ACCESS_CODES } from "@/lib/env";
 import { sendAccessCodeEmail } from "@/lib/email";
 import {
   deleteSession,
@@ -55,7 +55,8 @@ export async function requestAccessCode(rawEmail: string): Promise<RequestCodeRe
 
   // Local demo only (no email provider, no AI key, not a production build):
   // the code is returned so the flow can be tested end to end.
-  const exposeForDemo = DEMO_MODE && !EMAIL_CONFIGURED && process.env.NODE_ENV !== "production";
+  const exposeForDemo =
+    (DEMO_MODE && !EMAIL_CONFIGURED && process.env.NODE_ENV !== "production") || STAGING_SHOW_ACCESS_CODES;
   // Without an email provider a code could never arrive: say so instead of
   // pretending it was sent (an owner would be locked out of their rights).
   if (!EMAIL_CONFIGURED && !exposeForDemo) {
