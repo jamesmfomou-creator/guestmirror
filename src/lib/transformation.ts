@@ -1,6 +1,8 @@
 import type { AnalysisResult } from "@/lib/types";
 import { AIRBNB_TITLE_MAX_LENGTH, titleCharCount } from "@/lib/titles";
 import { isPlaceholderValue } from "@/lib/placeholderValue";
+import { formatListingDescription } from "@/lib/descriptionFormat";
+import { unsupportedClaims, type ClaimEvidence } from "@/lib/claimCheck";
 import { openingOf } from "@/lib/listingMakeover";
 
 // GuestMirror 3.0 "transformation" result (result_version transformation_v1,
@@ -84,6 +86,8 @@ export interface Transformation {
     descriptionIsExcerpt: boolean;
     /** Passages the model left for the host to fill in ("précisez ici…", "[…]"), quoted: never published as is. */
     descriptionToFill: string[];
+    /** Facts in the rewritten description that neither the listing nor its photos back ("piscine", "surface"...): to check before publishing. Locked: []. */
+    descriptionToCheck: string[];
     /** Locked page: after.gallery shows the new cover, then the photos in their CURRENT order (the full order is paid). */
     orderLocked: boolean;
   };
@@ -246,9 +250,23 @@ export function buildTransformation(
   const orderChanged =
     recommendedGallery.length > 1 && recommendedGallery.some((p, i) => currentGallery[i]?.n !== p.n);
 
-  // ---- Title.
+  // ---- Evidence for "nothing invented": the host's own title and description, the listing facts, and what was
+  // seen on the photos (never the model's suggestions).
   const currentTitle = ok(raw.listing_title) ?? ok(ta.current_title);
-  const suggestions = strings(ta.suggested_titles).filter((t) => titleCharCount(t) <= AIRBNB_TITLE_MAX_LENGTH);
+  const beforeDescription = ok(raw.listing_description_excerpt);
+  const factsRaw = (raw.listing_facts ?? {}) as Record<string, unknown>;
+  const seen = Array.from(verdicts.values()).flatMap((v) => [...strings(v.strengths), ...strings(v.weaknesses)]);
+  const evidence: ClaimEvidence = {
+    text: [currentTitle, beforeDescription, opts.city, opts.propertyType, ...seen].filter(Boolean).join("\n"),
+    guests: num(opts.guestCapacity),
+    bedrooms: num(factsRaw.bedrooms),
+    beds: num(factsRaw.beds),
+    baths: num(factsRaw.baths),
+  };
+
+  // ---- Title. A suggestion that states a fact the listing does not back (a private bathroom, "centre", a view...)
+  // is never proposed.
+  const suggestions = strings(ta.suggested_titles).filter((t) => titleCharCount(t) <= AIRBNB_TITLE_MAX_LENGTH && unsupportedClaims(t, evidence).length === 0);
   const differing = suggestions.filter((t) => !currentTitle || comparable(t) !== comparable(currentTitle));
   // A title is only changed when the report found something to fix in it (or
   // there is none, or it is over the limit): a good title is kept, never
@@ -262,9 +280,9 @@ export function buildTransformation(
 
   // ---- Description.
   const rewritten = cleanMultiline(da.improved_description);
-  const fullAfter = rewritten && !isMetaText(rewritten) ? rewritten : null;
+  // Laid out for reading and pasting into Airbnb (paragraphs, sections, bullets); the words are the model's own.
+  const fullAfter = rewritten && !isMetaText(rewritten) ? formatListingDescription(rewritten) : null;
   const afterDescription = fullAfter ? (locked ? openingOf(fullAfter, LOCKED_DESCRIPTION_MAX) : fullAfter) : null;
-  const beforeDescription = ok(raw.listing_description_excerpt);
   // Same rule for the description: rewritten only when the report found a problem in it (or none was read).
   const descriptionNeedsWork = !beforeDescription || usableReasons(strings(da.issues)).length > 0;
   const descriptionChanged =
@@ -365,6 +383,8 @@ export function buildTransformation(
       description: afterDescription,
       descriptionIsExcerpt: Boolean(locked && fullAfter && afterDescription && afterDescription.length < fullAfter.length),
       descriptionToFill: locked || !fullAfter ? [] : placeholdersIn(fullAfter),
+      // Passages already flagged to fill in are not checked twice.
+      descriptionToCheck: locked || !fullAfter ? [] : unsupportedClaims(placeholdersIn(fullAfter).reduce((t, p) => t.split(p).join(" "), fullAfter), evidence),
       // Kept for compatibility: the order is never hidden any more.
       orderLocked: false,
     },

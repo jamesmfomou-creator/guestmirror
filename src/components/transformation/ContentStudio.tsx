@@ -112,6 +112,12 @@ export function ContentStudio({ tx, analysisId, pro, onUnlock }: { tx: Transform
                 </ul>
               </div>
             )}
+            {tx.after.descriptionToCheck.length > 0 && (
+              <div className="mt-3 rounded-2xl border border-[#94531a]/30 bg-[#fbeee0] p-4 text-[14px] leading-relaxed text-[#94531a]">
+                <p className="font-semibold">À vérifier avant de publier : ces éléments n&apos;apparaissent ni dans ton annonce actuelle ni sur tes photos.</p>
+                <p className="mt-1">{tx.after.descriptionToCheck.join(", ")}. Garde-les seulement s&apos;ils sont exacts, sinon retire-les.</p>
+              </div>
+            )}
             {tx.missingInformation.length > 0 && (
               <div className="mt-4 rounded-2xl border border-score-mid/30 bg-score-mid/5 p-4">
                 <p className="flex items-center gap-2 text-[13.5px] font-semibold text-foreground">

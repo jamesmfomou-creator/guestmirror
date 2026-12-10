@@ -191,13 +191,20 @@ export function ListingPreview({
   };
   const [expanded, setExpanded] = useState(false);
 
-  // The cover becomes a before/after slider on the optimised side when there
-  // is something to compare: a new cover, or the same photo retouched.
+  // The cover becomes a before/after slider only to compare the SAME photo, original vs retouched (photo
+  // studio). A new cover is a different photo: it is labelled as such, never presented as a "before/after" of
+  // one photo.
   const beforeCover = tx.before.cover;
-  const coverSlider =
-    after && done && cover && beforeCover && (beforeCover.n !== cover.n || (enhanced && enhanced(cover) !== null))
-      ? { before: beforeCover.url, after: srcOf(cover) }
-      : null;
+  const coverChanged = Boolean(after && cover && beforeCover && beforeCover.n !== cover.n);
+  const retouchedCover = after && done && cover && enhanced ? enhanced(cover) : null;
+  const coverSlider = retouchedCover && cover ? { before: cover.url, after: retouchedCover } : null;
+  const newCoverTag = (pos: string) =>
+    coverChanged && done && cover ? (
+      <span className={`pointer-events-none absolute z-10 rounded-full ${pos} bg-white/95 px-3 py-1.5 text-[12.5px] font-semibold text-foreground shadow-sm`}>
+        Nouvelle couverture · ta photo {cover.n}
+        {beforeCover ? <span className="font-normal text-muted"> (avant : photo {beforeCover.n})</span> : null}
+      </span>
+    ) : null;
 
   const f = tx.facts;
   const factItems = [
@@ -226,6 +233,8 @@ export function ListingPreview({
         <BeforeAfterSlider
           before={coverSlider.before}
           after={coverSlider.after}
+          beforeLabel="Originale"
+          afterLabel="Retouchée"
           alt="Couverture de l'annonce"
           sweep={sweep}
           className={`${cls} ${rounded}`}
@@ -242,6 +251,7 @@ export function ListingPreview({
       <motion.div layout="position" className="relative aspect-[4/3] w-full overflow-hidden">
         <motion.div key={`cover-${cover?.n}`} layoutId={`${side}-tile-${cover?.n}`} transition={layoutTransition} className="h-full w-full">
           {coverBlock("h-full w-full", "")}
+          {newCoverTag("top-14 left-4")}
         </motion.div>
       </motion.div>
       {gallery.length > 1 && (
@@ -288,6 +298,7 @@ export function ListingPreview({
         return (
           <motion.div key={p.n} layoutId={`${side}-m-${p.n}`} transition={layoutTransition} className={`relative overflow-hidden ${cls}`}>
             {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p, true)} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i)} />}
+            {i === 0 && newCoverTag("top-3 left-3")}
             {i > 0 && reorderBadge(p, i)}
             {i === n - 1 && gallery.length > n && (
               <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-foreground">
@@ -332,8 +343,9 @@ export function ListingPreview({
         </AnimatePresence>
         <span className="pointer-events-auto">{marker("cover", "nouvelle couverture")}</span>
       </div>
-      {after && done && changeNumber(tx, "order") && !compact && (
-        <div className="absolute top-5 right-5 z-20 hidden sm:block">{marker("order", "photos réordonnées")}</div>
+      {/* Photo order: top right (over the cover on mobile), on every screen size: the numbering never skips a number. */}
+      {after && done && changeNumber(tx, "order") && (
+        <div className={`absolute right-4 z-20 ${compact ? "top-4" : "top-4 sm:top-5 sm:right-5"}`}>{marker("order", "photos réordonnées")}</div>
       )}
 
       {/* Desktop: title above the photos, so its rewrite is on the first screen. */}

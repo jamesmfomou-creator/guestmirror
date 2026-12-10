@@ -8,7 +8,7 @@ const base = (over: Partial<AnalysisResult> & Record<string, unknown> = {}): Ana
   ({
     ...structuredClone(DEMO_RESULT),
     listing_title: "Superbe appartement au cœur de Marseille",
-    listing_description_excerpt: "Bel appartement très agréable. Idéalement situé.",
+    listing_description_excerpt: "Bel appartement rénové, très calme. Idéalement situé.",
     ...over,
   }) as AnalysisResult;
 
@@ -29,7 +29,7 @@ describe("buildTransformation — unlocked report", () => {
     expect(t.before.title).toBe("Superbe appartement au cœur de Marseille");
     expect(t.before.gallery.map((p) => p.n)).toEqual([1, 2, 3, 4, 5]);
     expect(t.before.cover?.url).toBe(IMAGES[0]);
-    expect(t.before.description).toBe("Bel appartement très agréable. Idéalement situé.");
+    expect(t.before.description).toBe("Bel appartement rénové, très calme. Idéalement situé.");
   });
 
   it("after = the report's recommended order, first different title, full rewritten description", () => {
@@ -139,9 +139,9 @@ describe("buildTransformation — edge cases", () => {
   });
 
   it("a title over Airbnb's limit is never proposed", () => {
-    const long = "Magnifique appartement lumineux avec terrasse vue mer à Marseille";
-    const t = buildTransformation(base({ title_analysis: { current_title: "x", issues: ["Titre trop court."], suggested_titles: [long, "Terrasse vue mer à Marseille"] } }), IMAGES, { locked: false })!;
-    expect(t.after.title).toBe("Terrasse vue mer à Marseille");
+    const long = "Magnifique appartement lumineux et très spacieux au cœur de Marseille";
+    const t = buildTransformation(base({ title_analysis: { current_title: "x", issues: ["Titre trop court."], suggested_titles: [long, "Appartement lumineux à Marseille"] } }), IMAGES, { locked: false })!;
+    expect(t.after.title).toBe("Appartement lumineux à Marseille");
     expect(t.titleVariants).not.toContain(long);
   });
 
@@ -243,5 +243,37 @@ describe("buildTransformation — the model's placeholders are not values", () =
     }
     const real = buildTransformation(base({ listing_title: "Non loin du port, studio calme" }), IMAGES, { locked: false })!;
     expect(real.before.title).toBe("Non loin du port, studio calme");
+  });
+});
+
+describe("buildTransformation — nothing invented", () => {
+  const withTitles = (titles: string[], excerpt: string, description = "Appartement lumineux au calme.") =>
+    buildTransformation(
+      base({
+        listing_title: "Chambre à Toulouse",
+        listing_description_excerpt: excerpt,
+        title_analysis: { ...DEMO_RESULT.title_analysis, issues: ["Le titre ne dit rien du logement."], suggested_titles: titles },
+        description_analysis: { ...DEMO_RESULT.description_analysis, improved_description: description },
+      }),
+      IMAGES,
+      { locked: false, city: "Toulouse" }
+    )!;
+
+  it("a title stating a fact the listing does not back is never proposed", () => {
+    const t = withTitles(["Chambre déco avec SDB privative à Toulouse", "Jolie chambre déco à Toulouse"], "Chambre décorée, salle de bain partagée.");
+    expect(t.after.title).toBe("Jolie chambre déco à Toulouse");
+    expect(t.titleVariants).not.toContain("Chambre déco avec SDB privative à Toulouse");
+  });
+
+  it("the same title is fine when the listing says it", () => {
+    const t = withTitles(["Chambre déco avec SDB privative à Toulouse"], "Chambre décorée avec salle de bain privative.");
+    expect(t.after.title).toBe("Chambre déco avec SDB privative à Toulouse");
+  });
+
+  it("unbacked facts in the rewritten description are listed to check before publishing", () => {
+    const t = withTitles([], "Chambre décorée.", "Chambre de 18 m² avec piscine et parking, au calme.");
+    expect(t.after.descriptionToCheck).toEqual(expect.arrayContaining(["piscine", "parking", "calme", "surface"]));
+    const locked = buildTransformation(base({ description_analysis: { ...DEMO_RESULT.description_analysis, improved_description: "Avec piscine." } }), IMAGES, { locked: true })!;
+    expect(locked.after.descriptionToCheck).toEqual([]);
   });
 });

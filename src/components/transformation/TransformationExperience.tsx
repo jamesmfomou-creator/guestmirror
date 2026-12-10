@@ -563,7 +563,9 @@ function ChangeDetail({ tx, change, canUnlock, onUnlock }: { tx: Transformation;
           const d = s === "after" ? tx.after : tx.before;
           return (
             <div key={s} className={`rounded-2xl border p-3 ${s === "after" ? "border-accent/40 bg-accent-soft/40" : "border-border bg-background"}`}>
-              <p className={`text-[11.5px] font-bold uppercase tracking-[0.1em] ${s === "after" ? "text-accent-hover" : "text-muted-2"}`}>{s === "after" ? "Après" : "Avant"}</p>
+              <p className={`text-[11.5px] font-bold uppercase tracking-[0.1em] ${s === "after" ? "text-accent-hover" : "text-muted-2"}`}>
+                {change.kind === "cover" ? (s === "after" ? `Nouvelle couverture · photo ${d.cover?.n ?? ""}` : `Couverture actuelle · photo ${d.cover?.n ?? ""}`) : s === "after" ? "Après" : "Avant"}
+              </p>
               {change.kind === "cover" && d.cover && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={d.cover.url} alt={`${s === "after" ? "Nouvelle" : "Ancienne"} couverture`} className="mt-2 aspect-[4/3] w-full rounded-xl object-cover" />
@@ -592,6 +594,12 @@ function ChangeDetail({ tx, change, canUnlock, onUnlock }: { tx: Transformation;
         })}
       </div>
 
+      {change.kind === "cover" && (
+        <p className="mt-3 text-[13px] leading-relaxed text-muted">
+          Ce sont deux photos différentes de ton annonce : GuestMirror en choisit une autre pour la couverture. Les retouches de lumière et de couleurs
+          sont présentées à part, photo par photo, dans le studio photo.
+        </p>
+      )}
       <p className="mt-5 text-[15px] leading-relaxed text-foreground">{change.summary}</p>
       {change.reasons.length > 0 && (
         <div className="mt-4">
