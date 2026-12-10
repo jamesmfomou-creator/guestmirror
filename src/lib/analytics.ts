@@ -43,6 +43,11 @@ export const ANALYTICS_EVENTS = [
   "photo_studio_download_clicked",
   "photo_studio_hero_shown",
   "photo_studio_zip_clicked",
+  // Layout tx_layout_v2 (2026-12-11, staging): reveal start/end, locked photos, image errors.
+  "transformation_reveal_started",
+  "transformation_reveal_completed",
+  "photo_studio_locked_photo_clicked",
+  "photo_studio_image_error",
   "result_time_spent",
   // Core funnel: landing -> payment.
   "landing_view",

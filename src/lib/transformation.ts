@@ -25,9 +25,17 @@ import { openingOf } from "@/lib/listingMakeover";
 // Pure and dependency-light (no Supabase, no SDK): unit-tested.
 
 export const TRANSFORMATION_VERSION = "transformation_v1";
+/**
+ * Layout of the page (analytics): v2 = free demonstration / paid result split
+ * (2026-12-11, staging): one free retouched photo, partial title, two lines of
+ * description, the new cover without the full order.
+ */
+export const TRANSFORMATION_LAYOUT = "tx_layout_v2";
 
-/** Locked page: opening of the rewritten description, in characters. */
-export const LOCKED_DESCRIPTION_MAX = 230;
+/** Locked page: opening of the rewritten description (about two lines), in characters. */
+export const LOCKED_DESCRIPTION_MAX = 160;
+/** Locked page: share of the new title's words shown (the rest is the paid part). */
+const LOCKED_TITLE_SHARE = 0.6;
 const MAX_HIGHLIGHTS = 4;
 const MAX_REASON = 180;
 
@@ -71,6 +79,7 @@ export interface TxChange {
 }
 
 export interface TxSide {
+  /** Locked "after" side: only the opening words of the new title (see after.titleIsExcerpt). */
   title: string | null;
   cover: TxPhoto | null;
   gallery: TxPhoto[];
@@ -82,13 +91,15 @@ export interface Transformation {
   facts: TxFacts;
   before: TxSide;
   after: TxSide & {
+    /** Locked page: after.title is only the opening of the new title (the rest is paid). */
+    titleIsExcerpt: boolean;
     /** The after description is only the opening (locked page). */
     descriptionIsExcerpt: boolean;
     /** Passages the model left for the host to fill in ("précisez ici…", "[…]"), quoted: never published as is. */
     descriptionToFill: string[];
     /** Facts in the rewritten description that neither the listing nor its photos back ("piscine", "surface"...): to check before publishing. Locked: []. */
     descriptionToCheck: string[];
-    /** Locked page: after.gallery shows the new cover, then the photos in their CURRENT order (the full order is paid). */
+    /** Locked page: after.gallery is the new cover, then the other photos in their CURRENT order (the full order is paid). */
     orderLocked: boolean;
   };
   /** The current title already reads well: the report keeps it. */
@@ -175,6 +186,17 @@ const reason = (t: string) => {
   const s = t.replace(/[.\s]+$/, "");
   return `${s.length > MAX_REASON ? `${s.slice(0, MAX_REASON - 1).replace(/\s+\S*$/, "")}…` : s}.`;
 };
+/**
+ * Locked page: the opening words of a title (about 60 %, at least 2 words,
+ * never all of them). Null when the title is too short to show a part of it.
+ */
+export function titleOpening(title: string): string | null {
+  const words = title.split(/\s+/).filter(Boolean);
+  if (words.length < 3) return null;
+  const keep = Math.min(words.length - 1, Math.max(2, Math.round(words.length * LOCKED_TITLE_SHARE)));
+  return words.slice(0, keep).join(" ").replace(/[\s,;:–-]+$/, "");
+}
+
 const num = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : null;
 
@@ -241,11 +263,11 @@ export function buildTransformation(
   const recommendedGallery = order.map(photo).filter((p): p is TxPhoto => p !== null);
   const beforeCover = currentGallery[0] ?? null;
   const afterCover = recommendedGallery[0] ?? beforeCover;
-  // The recommended order is shown on the free page too (iteration 2, owner's
-  // decision 2026-12-10: the host's own photos are never blurred). What stays
-  // paid is the explanation of each place (verdicts, notes), the retouched
-  // files and the copy-ready content.
-  const afterGallery = recommendedGallery;
+  // Locked page (owner's brief 2026-12-11): the new cover is shown, the exact
+  // order of the other photos is part of the paid listing -- they stay in
+  // their current order. The host's own photos are never blurred.
+  const afterGallery =
+    locked && afterCover ? [afterCover, ...currentGallery.filter((p) => p.n !== afterCover.n)] : recommendedGallery;
   const coverChanged = Boolean(beforeCover && afterCover && afterCover.n !== beforeCover.n);
   const orderChanged =
     recommendedGallery.length > 1 && recommendedGallery.some((p, i) => currentGallery[i]?.n !== p.n);
@@ -277,6 +299,8 @@ export function buildTransformation(
   const newTitle = titleNeedsWork ? (differing[0] ?? null) : null;
   const titleKept = Boolean(currentTitle && suggestions.length > 0 && !newTitle);
   const titleChanged = newTitle !== null;
+  // Locked: only the opening words travel to the page (a very short title: none of it).
+  const shownNewTitle = newTitle && locked ? titleOpening(newTitle) : newTitle;
 
   // ---- Description.
   const rewritten = cleanMultiline(da.improved_description);
@@ -377,7 +401,8 @@ export function buildTransformation(
     facts,
     before: { title: currentTitle, cover: beforeCover, gallery: currentGallery, description: beforeDescription },
     after: {
-      title: newTitle ?? currentTitle,
+      title: titleChanged ? shownNewTitle : currentTitle,
+      titleIsExcerpt: Boolean(titleChanged && locked),
       cover: afterCover,
       gallery: afterGallery,
       description: afterDescription,
@@ -385,8 +410,7 @@ export function buildTransformation(
       descriptionToFill: locked || !fullAfter ? [] : placeholdersIn(fullAfter),
       // Passages already flagged to fill in are not checked twice.
       descriptionToCheck: locked || !fullAfter ? [] : unsupportedClaims(placeholdersIn(fullAfter).reduce((t, p) => t.split(p).join(" "), fullAfter), evidence),
-      // Kept for compatibility: the order is never hidden any more.
-      orderLocked: false,
+      orderLocked: locked && orderChanged,
     },
     titleKept,
     titleVariants: locked ? [] : differing,
@@ -407,13 +431,14 @@ export function buildTransformation(
  */
 export function transformationUnlockLines(tx: Transformation, weaknessCount: number, opts: { studio?: boolean } = {}): string[] {
   const lines: string[] = [];
-  if (opts.studio && tx.photosAnalysed > 0)
-    lines.push(`Tes ${tx.photosAnalysed > 1 ? `${tx.photosAnalysed} photos retouchées` : "photo retouchée"} en haute qualité, à télécharger`);
+  const n = tx.photosAnalysed;
+  // The downloads are the stored photos' own size (≤ 1280 px): said as such, never "HD restored".
+  if (opts.studio && n > 0) lines.push(n > 1 ? `Tes ${n} photos retouchées à télécharger (jusqu'à 1 280 px)` : "Ta photo retouchée à télécharger (jusqu'à 1 280 px)");
   if (tx.titleVariantCount > 0)
-    lines.push(tx.titleVariantCount > 1 ? `Ton nouveau titre et ${tx.titleVariantCount - 1} variante${tx.titleVariantCount > 2 ? "s" : ""}, prêts à copier` : "Ton nouveau titre, prêt à copier");
-  if (tx.after.description) lines.push("Ta description complète, réécrite et prête à publier");
-  if (tx.photosAnalysed > 1) lines.push(`La note et le rôle de chacune de tes ${tx.photosAnalysed} photos, place par place`);
-  const diag = [weaknessCount > 0 ? `${weaknessCount} point${weaknessCount > 1 ? "s" : ""} à corriger` : null, tx.actionCount > 0 ? `un plan d'action en ${tx.actionCount} étapes` : null].filter(Boolean);
-  lines.push(diag.length ? `Le diagnostic complet : ${diag.join(", ")}` : "Le diagnostic complet de ton annonce");
+    lines.push(tx.titleVariantCount > 1 ? `Ton nouveau titre et ${tx.titleVariantCount - 1} variante${tx.titleVariantCount > 2 ? "s" : ""}` : "Ton nouveau titre complet");
+  if (tx.changes.some((c) => c.kind === "description")) lines.push("Ta description complète, prête à publier");
+  if (tx.changes.some((c) => c.kind === "order")) lines.push(`Le nouvel ordre de tes photos${n > 1 ? ", avec le rôle de chacune" : ""}`);
+  const diag = [weaknessCount > 0 ? `${weaknessCount} point${weaknessCount > 1 ? "s" : ""} et leurs solutions` : null, tx.actionCount > 0 ? `un plan d'action en ${tx.actionCount} étapes` : null].filter(Boolean);
+  lines.push(diag.length ? `Ton diagnostic complet : ${diag.join(", ")}` : "Ton diagnostic complet");
   return lines;
 }

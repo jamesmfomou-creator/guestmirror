@@ -22,7 +22,7 @@ export function DiagnosticDetails({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="mx-auto mt-16 max-w-5xl" aria-labelledby="tx-diag">
+    <section className="mx-auto mt-8 max-w-5xl sm:mt-12" aria-labelledby="tx-diag">
       <button
         type="button"
         onClick={() => {

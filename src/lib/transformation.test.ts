@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_RESULT } from "./demo-data";
 import type { AnalysisResult } from "./types";
-import { buildTransformation, LOCKED_DESCRIPTION_MAX, normalizedOrder } from "./transformation";
+import { buildTransformation, LOCKED_DESCRIPTION_MAX, normalizedOrder, titleOpening } from "./transformation";
 
 const IMAGES = ["https://x/1.jpg", "https://x/2.jpg", "https://x/3.jpg", "https://x/4.jpg", "https://x/5.jpg"];
 const base = (over: Partial<AnalysisResult> & Record<string, unknown> = {}): AnalysisResult =>
@@ -67,14 +67,20 @@ describe("buildTransformation — locked report (free page boundary)", () => {
   const t = buildTransformation(r, IMAGES, { locked: true, city: "Marseille" })!;
   const payload = json(t);
 
-  it("shows the recommended cover and one optimised title", () => {
+  it("shows the recommended cover and only the opening of the new title (the full title is paid)", () => {
+    const full = r.title_analysis.suggested_titles[0];
     expect(t.after.cover?.n).toBe(r.recommended_photo_order[0]);
-    expect(t.after.title).toBe(r.title_analysis.suggested_titles[0]);
+    expect(t.after.titleIsExcerpt).toBe(true);
+    expect(t.after.title).toBe(titleOpening(full));
+    expect(full.startsWith(t.after.title!)).toBe(true);
+    expect(t.after.title!.length).toBeLessThan(full.length);
+    expect(payload).not.toContain(full);
   });
 
-  it("the recommended order is shown (never blurred), without the paid photo verdicts", () => {
-    expect(t.after.gallery.map((p) => p.n)).toEqual(r.recommended_photo_order);
-    expect(t.after.orderLocked).toBe(false);
+  it("the new cover is shown, not the full order; never the paid photo verdicts", () => {
+    const cover = r.recommended_photo_order[0];
+    expect(t.after.gallery.map((p) => p.n)).toEqual([cover, ...[1, 2, 3, 4, 5].filter((n) => n !== cover)]);
+    expect(t.after.orderLocked).toBe(true);
     for (const p of t.after.gallery) {
       expect(p.score).toBeNull();
       expect(p.note).toBeNull();
@@ -275,5 +281,13 @@ describe("buildTransformation — nothing invented", () => {
     expect(t.after.descriptionToCheck).toEqual(expect.arrayContaining(["piscine", "parking", "calme", "surface"]));
     const locked = buildTransformation(base({ description_analysis: { ...DEMO_RESULT.description_analysis, improved_description: "Avec piscine." } }), IMAGES, { locked: true })!;
     expect(locked.after.descriptionToCheck).toEqual([]);
+  });
+});
+
+describe("titleOpening (locked page)", () => {
+  it("keeps about 60 % of the words, never all, never fewer than 2", () => {
+    expect(titleOpening("Appartement cosy, rue piétonne du centre de Paris")).toBe("Appartement cosy, rue piétonne du");
+    expect(titleOpening("Studio lumineux Lille")).toBe("Studio lumineux");
+    expect(titleOpening("Studio Lille")).toBeNull();
   });
 });

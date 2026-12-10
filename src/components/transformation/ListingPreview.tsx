@@ -15,12 +15,14 @@ import { BeforeAfterSlider } from "./BeforeAfterSlider";
 // `phase` walks it from the current listing to the optimised one: the
 // photos are retouched (a light sweep across each tile, when the photo
 // studio is on), they glide to their new places, the title is struck out
-// and rewritten, then the cover becomes a before/after slider. 8 to 10
-// seconds end to end, one step at a time: designed to be filmed vertically.
+// and rewritten, the new description's opening is written over the photos
+// (so it is seen on a phone without scrolling), then the cover becomes a
+// before/after slider. 9 to 11 seconds end to end, one step at a time:
+// designed to be filmed vertically.
 
 export type Side = "before" | "after";
-export type RevealPhase = "before" | "retouch" | "photos" | "title" | "done";
-export const REVEAL_PHASES: RevealPhase[] = ["before", "retouch", "photos", "title", "done"];
+export type RevealPhase = "before" | "retouch" | "photos" | "title" | "description" | "done";
+export const REVEAL_PHASES: RevealPhase[] = ["before", "retouch", "photos", "title", "description", "done"];
 export const reached = (phase: RevealPhase, step: RevealPhase) => REVEAL_PHASES.indexOf(phase) >= REVEAL_PHASES.indexOf(step);
 
 /** What the state pill says at each step of the reveal (also the caption of a filmed reveal). */
@@ -29,6 +31,7 @@ const PHASE_LABEL: Record<RevealPhase, string> = {
   retouch: "Retouche des photos…",
   photos: "Nouvel ordre des photos…",
   title: "Nouveau titre…",
+  description: "Nouvelle description…",
   done: "Annonce optimisée",
 };
 
@@ -63,6 +66,7 @@ function Photo({
   onOpen,
   wipeFrom,
   wipeDelay = 0,
+  original,
 }: {
   src: string;
   className?: string;
@@ -71,10 +75,15 @@ function Photo({
   /** Reveal: the original, wiped away left to right by `src` (the retouched photo). */
   wipeFrom?: string;
   wipeDelay?: number;
+  /** The original photo: shown instead of a retouched file that fails to load (never a broken tile). */
+  original?: string;
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const broken = failed === src && Boolean(original);
+  const onError = () => setFailed(src);
   return (
     <button type="button" onClick={onOpen} className={`group relative block overflow-hidden bg-background-alt ${className ?? ""}`} aria-label={`Agrandir : ${alt}`}>
-      {wipeFrom ? (
+      {wipeFrom && !broken ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={wipeFrom} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" draggable={false} />
@@ -85,7 +94,7 @@ function Photo({
             transition={{ duration: 1.0, delay: wipeDelay, ease: [0.65, 0, 0.35, 1] }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt={alt} className="h-full w-full object-cover" draggable={false} />
+            <img src={src} alt={alt} onError={onError} className="h-full w-full object-cover" draggable={false} />
           </motion.span>
           {/* The light that does the retouching: a soft bar travelling with the wipe. */}
           <motion.span
@@ -98,14 +107,14 @@ function Photo({
         </>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" draggable={false} />
+        <img src={broken ? original : src} alt={alt} onError={onError} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" draggable={false} />
       )}
     </button>
   );
 }
 
 /** Old title struck out, then the new one typed in. */
-function TitleRewrite({ from, to, className }: { from: string | null; to: string; className: string }) {
+function TitleRewrite({ from, to, className, suffix }: { from: string | null; to: string; className: string; suffix?: React.ReactNode }) {
   const [typed, setTyped] = useState(0);
   const [struck, setStruck] = useState(!from);
   useEffect(() => {
@@ -135,10 +144,26 @@ function TitleRewrite({ from, to, className }: { from: string | null; to: string
         ) : (
           <motion.span key="to" initial={{ opacity: 1 }} className="inline">
             {to.slice(0, typed)}
-            {typed < to.length && <span className="ml-0.5 inline-block h-[0.9em] w-[3px] translate-y-[0.1em] animate-pulse bg-accent" />}
+            {typed < to.length ? <span className="ml-0.5 inline-block h-[0.9em] w-[3px] translate-y-[0.1em] animate-pulse bg-accent" /> : suffix}
           </motion.span>
         )}
       </AnimatePresence>
+    </span>
+  );
+}
+
+/** A short text typed in (reveal step "description"). */
+function TypedText({ text, className }: { text: string; className: string }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const step = Math.max(10, Math.min(24, 1100 / Math.max(1, text.length)));
+    const id = setInterval(() => setN((v) => (v >= text.length ? v : v + 1)), step);
+    return () => clearInterval(id);
+  }, [text]);
+  return (
+    <span className={className}>
+      {text.slice(0, n)}
+      {n < text.length ? <span className="ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[0.1em] animate-pulse bg-accent" /> : "…"}
     </span>
   );
 }
@@ -154,6 +179,7 @@ export function ListingPreview({
   sweep = false,
   onSliderUsed,
   compact = false,
+  comparable = () => true,
 }: {
   tx: Transformation;
   side: Side;
@@ -169,6 +195,8 @@ export function ListingPreview({
   onSliderUsed?: () => void;
   /** Side-by-side column: tighter type, cover + strip gallery. */
   compact?: boolean;
+  /** Whether this photo may be compared full size (locked report: its showcase photo only). */
+  comparable?: (p: TxPhoto) => boolean;
 }) {
   const reduce = useReducedMotion();
   const after = side === "after";
@@ -196,7 +224,7 @@ export function ListingPreview({
   // one photo.
   const beforeCover = tx.before.cover;
   const coverChanged = Boolean(after && cover && beforeCover && beforeCover.n !== cover.n);
-  const retouchedCover = after && done && cover && enhanced ? enhanced(cover) : null;
+  const retouchedCover = after && done && cover && enhanced && comparable(cover) ? enhanced(cover) : null;
   const coverSlider = retouchedCover && cover ? { before: cover.url, after: retouchedCover } : null;
   const newCoverTag = (pos: string) =>
     coverChanged && done && cover ? (
@@ -241,7 +269,7 @@ export function ListingPreview({
           onUsed={onSliderUsed}
         />
       ) : (
-        <Photo src={srcOf(cover)} alt={altFor(cover, 0)} className={`h-full w-full ${rounded}`} onOpen={() => onPhoto(cover, side)} {...wipe(cover, 0)} />
+        <Photo src={srcOf(cover)} original={cover.url} alt={altFor(cover, 0)} className={`h-full w-full ${rounded}`} onOpen={() => onPhoto(cover, side)} {...wipe(cover, 0)} />
       )
     ) : null;
 
@@ -258,7 +286,7 @@ export function ListingPreview({
         <div className="grid grid-cols-5 gap-1.5 px-2 pt-2">
           {gallery.slice(1, 6).map((p, i) => (
             <motion.div key={p.n} layoutId={`${side}-tile-${p.n}`} transition={layoutTransition} className="relative aspect-square overflow-hidden rounded-lg">
-              <Photo src={srcOf(p, true)} alt={altFor(p, i + 1)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i + 1)} />
+              <Photo src={srcOf(p, true)} original={p.url} alt={altFor(p, i + 1)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i + 1)} />
               {reorderBadge(p, i + 1)}
             </motion.div>
           ))}
@@ -297,7 +325,7 @@ export function ListingPreview({
                     : "";
         return (
           <motion.div key={p.n} layoutId={`${side}-m-${p.n}`} transition={layoutTransition} className={`relative overflow-hidden ${cls}`}>
-            {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p, true)} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i)} />}
+            {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p, true)} original={p.url} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i)} />}
             {i === 0 && newCoverTag("top-3 left-3")}
             {i > 0 && reorderBadge(p, i)}
             {i === n - 1 && gallery.length > n && (
@@ -313,12 +341,37 @@ export function ListingPreview({
 
   const titleClass = `font-display font-semibold tracking-tight text-foreground ${compact ? "text-[20px] leading-snug" : "text-[24px] leading-[1.2] sm:text-[30px]"}`;
   const newTitle = tx.after.title;
+  // Locked report: only the opening of the new title is on the page; the rest is shown as a mask, never as text.
+  const titleMask =
+    after && showsNewTitle && tx.after.titleIsExcerpt ? (
+      <span aria-hidden className="ml-2 inline-flex translate-y-[-0.12em] items-center gap-1 align-middle">
+        <span className="inline-block h-[0.55em] w-16 rounded-full bg-foreground/12 sm:w-24" />
+        <span className="inline-block h-[0.55em] w-10 rounded-full bg-foreground/12 sm:w-14" />
+      </span>
+    ) : null;
   const titleNode =
     after && showsNewTitle && phase !== "done" && newTitle && newTitle !== tx.before.title ? (
-      <TitleRewrite key="rewrite" from={tx.before.title} to={newTitle} className={titleClass} />
+      <TitleRewrite key="rewrite" from={tx.before.title} to={newTitle} className={titleClass} suffix={titleMask} />
     ) : (
-      <h2 className={titleClass}>{(showsNewTitle ? newTitle : tx.before.title) ?? <span className="text-muted">Titre non lu sur l&apos;annonce</span>}</h2>
+      <h2 className={titleClass}>
+        {(showsNewTitle ? newTitle : tx.before.title) ?? <span className="text-muted">Titre non lu sur l&apos;annonce</span>}
+        {titleMask}
+      </h2>
     );
+  const titleLock =
+    after && done && tx.after.titleIsExcerpt ? (
+      onUnlock ? (
+        <button type="button" onClick={onUnlock} className="mt-1.5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-accent-hover hover:underline">
+          <Lock size={13} /> Ton nouveau titre est prêt.
+        </button>
+      ) : (
+        <p className="mt-1.5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-muted">
+          <Lock size={13} /> Ton nouveau titre est prêt.
+        </p>
+      )
+    ) : null;
+  // Step "description": the opening of the new description, written over the photos (on screen on a phone).
+  const descriptionTeaser = after && phase === "description" && tx.after.description ? tx.after.description.replace(/\s+/g, " ").slice(0, 130) : null;
 
   return (
     <article
@@ -348,30 +401,54 @@ export function ListingPreview({
         <div className={`absolute right-4 z-20 ${compact ? "top-4" : "top-4 sm:top-5 sm:right-5"}`}>{marker("order", "photos réordonnées")}</div>
       )}
 
-      {/* Desktop: title above the photos, so its rewrite is on the first screen. */}
+      {/* Title above the photos on every screen, so its rewrite is seen without scrolling (phones included). */}
       {!compact && (
-        <div className="hidden items-start gap-3 px-8 pt-16 pb-3 sm:flex">
-          <div className="min-w-0 flex-1">{titleNode}</div>
+        <div className="flex items-start gap-3 px-5 pt-14 pb-3 sm:px-8 sm:pt-16">
+          <div className="min-w-0 flex-1">
+            {titleNode}
+            {titleLock}
+          </div>
           <span className="mt-1">{marker("title", "titre optimisé")}</span>
         </div>
       )}
 
       {/* ---------------- Photos ---------------- */}
       {gallery.length > 0 && (
-        <LayoutGroup id={`gallery-${side}`}>
-          <div className={compact ? "" : "sm:hidden"}>{strip}</div>
-          {!compact && mosaic}
-        </LayoutGroup>
+        <div className="relative">
+          <LayoutGroup id={`gallery-${side}`}>
+            <div className={compact ? "" : "sm:hidden"}>{strip}</div>
+            {!compact && mosaic}
+          </LayoutGroup>
+          <AnimatePresence>
+            {descriptionTeaser && (
+              <motion.div
+                key="desc-teaser"
+                initial={reduce ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduce ? undefined : { opacity: 0, y: 8 }}
+                className="absolute inset-x-3 bottom-3 z-20 rounded-2xl bg-white/95 p-3.5 shadow-lg backdrop-blur sm:inset-x-auto sm:bottom-5 sm:left-5 sm:max-w-md sm:p-4"
+              >
+                <p className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-accent-hover">Nouvelle description</p>
+                <TypedText text={descriptionTeaser} className="mt-1 block text-[14px] leading-snug text-foreground" />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       )}
 
       {/* ---------------- Text ---------------- */}
       <div className={compact ? "p-5" : "p-5 sm:p-8"}>
-        <div className={`flex items-start gap-3 ${compact ? "" : "sm:hidden"}`}>
-          <div className="min-w-0 flex-1">{titleNode}</div>
-          <span className="mt-1">{marker("title", "titre optimisé")}</span>
-        </div>
+        {compact && (
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              {titleNode}
+              {titleLock}
+            </div>
+            <span className="mt-1">{marker("title", "titre optimisé")}</span>
+          </div>
+        )}
 
-        <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted ${compact ? "mt-3" : "mt-3 sm:mt-0"}`}>
+        <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted ${compact ? "mt-3" : ""}`}>
           {f.city && (
             <span className="inline-flex items-center gap-1.5">
               <MapPin size={14} /> {f.city}
@@ -388,6 +465,12 @@ export function ListingPreview({
             </span>
           )}
         </div>
+
+        {after && done && tx.after.orderLocked && (
+          <p className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] text-muted">
+            <Lock size={13} /> Nouvelle couverture choisie : l&apos;ordre complet de tes {tx.photosAnalysed} photos est dans l&apos;annonce complète.
+          </p>
+        )}
 
         <motion.div initial={false} animate={{ opacity: done ? 1 : 0.35 }} transition={{ duration: 0.4 }}>
           {after && tx.highlights.length > 0 && (
@@ -424,7 +507,7 @@ export function ListingPreview({
                       </div>
                       {onUnlock && (
                         <button type="button" onClick={onUnlock} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-accent-hover hover:underline">
-                          <Lock size={13} /> La suite de ta description est prête
+                          <Lock size={13} /> Ta description complète est prête à publier.
                         </button>
                       )}
                     </div>
@@ -448,7 +531,7 @@ export function ListingPreview({
           )}
         </motion.div>
 
-        <p className="mt-8 border-t border-border pt-4 text-[12px] leading-relaxed text-muted-2">
+        <p className="mt-6 border-t border-border pt-4 text-[12px] leading-relaxed text-muted-2">
           {after
             ? `Prévisualisation générée par GuestMirror à partir de ton annonce et de tes propres photos${enhanced ? " (retouches de lumière et de couleurs uniquement, rien n'est ajouté)" : ""}.`
             : "Ton annonce telle que GuestMirror l'a lue."}{" "}

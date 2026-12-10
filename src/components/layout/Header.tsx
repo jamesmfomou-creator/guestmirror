@@ -7,6 +7,7 @@ import { ArrowRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import { isLandingPath } from "@/lib/landingPath";
+import { useHeaderAction } from "@/lib/transformationStore";
 import { Logo } from "./Logo";
 
 // The query string never changes without a navigation (which re-renders).
@@ -29,6 +30,9 @@ export function Header() {
   const fromPortfolio = Boolean(pathname?.startsWith("/result/")) && new URLSearchParams(search).get("from") === "logements";
   const onPortfolio = (pathname?.startsWith("/espace/logements") ?? false) || fromPortfolio;
   const [scrolled, setScrolled] = useState(false);
+  // A locked transformation result sets this: "Récupérer mon annonce" (its own paywall) instead of starting a
+  // new analysis. null on every other page: the usual "Tester mon annonce".
+  const resultAction = useHeaderAction();
 
   useEffect(() => {
     function onScroll() {
@@ -57,14 +61,15 @@ export function Header() {
       ];
 
   return (
-    <header className="sticky top-3 z-40 px-4 max-[374px]:px-3 sm:top-4 sm:px-5">
+    <header className="sticky top-[max(0.75rem,env(safe-area-inset-top))] z-40 px-4 max-[374px]:px-3 sm:top-4 sm:px-5">
       {/* Below 375px (iPhone SE 1st gen, small Androids at 320-360px) the logo and the CTA are
           tightened so they sit side by side without overlapping. */}
       <div
         className={cn(
           "mx-auto flex max-w-5xl items-center justify-between gap-2 rounded-full border py-2 pr-2 pl-5 transition-all duration-500 max-sm:py-1.5 max-sm:pr-1.5 max-sm:pl-4 max-[374px]:pl-3",
           scrolled
-            ? "border-border bg-card/80 shadow-[0_18px_40px_-24px_rgba(21,18,14,0.35)] backdrop-blur-xl"
+            ? // Near-opaque: the content scrolling behind (photos, the dark paywall) never shows through the logo.
+              "border-border bg-card/95 shadow-[0_18px_40px_-24px_rgba(21,18,14,0.35)] backdrop-blur-xl"
             : "border-transparent bg-transparent"
         )}
       >
@@ -93,6 +98,16 @@ export function Header() {
               <Plus size={14} aria-hidden className="max-[374px]:hidden" />
               Ajouter des logements
             </a>
+          ) : resultAction ? (
+            <button
+              type="button"
+              onClick={resultAction.onClick}
+              className="btn-ink group ml-2 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-[13.5px] font-medium transition-colors max-sm:py-2 max-[374px]:ml-0 max-[374px]:px-3 max-[374px]:text-[12.5px]"
+              data-header-result-cta
+            >
+              {resultAction.label}
+              <ArrowRight size={14} className="transition-transform duration-300 group-hover:translate-x-0.5 max-[374px]:hidden" />
+            </button>
           ) : (
           <Link
             href="/analyze"

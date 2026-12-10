@@ -21,9 +21,9 @@ export function Footer() {
         </div>
         <div className="mt-14 flex flex-col gap-4 border-t border-border/70 pt-6 sm:flex-row sm:items-start sm:justify-between">
           <p className="max-w-2xl text-xs leading-relaxed text-muted-2">
-            {BRAND_NAME} est un service indépendant et n&apos;est ni affilié, ni sponsorisé, ni approuvé par Airbnb. Le{" "}
+            {BRAND_NAME} est un service indépendant et n&apos;est ni affilié, ni sponsorisé, ni approuvé par Airbnb. Le score{" "}
             {BRAND_NAME} est une estimation produite par notre outil à partir des éléments visibles de l&apos;annonce ; il
-            ne prédit ni ne garantit les réservations.
+            ne prédit ni ne garantit les réservations. {BRAND_NAME} ne modifie rien sur Airbnb : c&apos;est toi qui publies les changements.
           </p>
           <p className="shrink-0 text-xs text-muted-2">© {new Date().getFullYear()} {BRAND_NAME}</p>
         </div>

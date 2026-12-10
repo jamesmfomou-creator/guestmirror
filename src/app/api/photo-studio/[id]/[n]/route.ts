@@ -3,47 +3,80 @@ import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { readStoredImage } from "@/lib/images";
 import { rememberStudio } from "@/lib/photoStudioCache";
+import { showcasePhotoNumber } from "@/lib/studioShowcase";
 import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, STUDIO_SMALL_MAX, type StudioResult } from "@/lib/photoStudio";
 
 // GET /api/photo-studio/<analysis id>/<photo number>[?size=full|small][&download=1][&meta=1]
+// GET /api/photo-studio/<analysis id>/showcase  ->  { n }: the photo a locked report shows full size
 //
 // The retouched version of one analysed photo, computed on the fly from the
 // stored copy (lib/photoStudio.ts: global corrections only, nothing
 // generated). Nothing is written to storage: no duplicate of the photo.
-// Same visibility as the report itself (a Pro report: its owner only). The
-// screen-sized preview is free; the full-size file and the download are part
-// of the paid report.
+// Same visibility as the report itself (a Pro report: its owner only).
+//
+// Free / paid boundary (enforced here, not by the page):
+//   - small tiles (640 px) and the measurements (?meta=1): every viewer;
+//   - the screen-size preview (960 px): every photo once unlocked, ONE photo
+//     on a locked report (lib/studioShowcase.ts);
+//   - the full-size file and the download: unlocked reports only.
 
 export const runtime = "nodejs";
+
+const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string; n: string }> }) {
   if (!photoStudioEnabled()) return new NextResponse(null, { status: 404 });
   const { id, n: rawN } = await params;
-  const n = Number(rawN);
   const analysis = await getAnalysisForViewer(id).catch(() => null);
-  if (!analysis || !Number.isInteger(n) || n < 1 || n > analysis.images.length) return new NextResponse(null, { status: 404 });
-  const path = analysis.images[n - 1];
-  if (!path) return new NextResponse(null, { status: 404 });
+  if (!analysis) return new NextResponse(null, { status: 404 });
+
+  const compute = (n: number, max: number, full = false) =>
+    rememberStudio(`${id}:${n}:${max}`, async () => {
+      const path = analysis.images[n - 1];
+      const bytes = path ? await readStoredImage(path) : null;
+      if (!bytes) throw new Error("unreadable");
+      // The paid file: best JPEG quality and full colour resolution (4:4:4), at the stored photo's own size.
+      return enhancePhoto(bytes, full ? { maxDimension: max, quality: 92, fullChroma: true } : { maxDimension: max });
+    });
+  const showcase = () =>
+    showcasePhotoNumber((analysis.result as unknown as { recommended_photo_order?: unknown }).recommended_photo_order, analysis.images, (k) =>
+      compute(k, STUDIO_SMALL_MAX)
+    );
+  let unlockedCache: boolean | null = null;
+  const isUnlocked = async () => {
+    if (unlockedCache === null) {
+      const access = await getAccessForEmail(analysis.email);
+      unlockedCache = analysis.is_unlocked || access.unlimited !== null;
+    }
+    return unlockedCache;
+  };
+
+  if (rawN === "showcase") {
+    const n = (await isUnlocked()) ? null : await showcase();
+    return NextResponse.json({ n, locked: n !== null }, { headers: NO_STORE });
+  }
+
+  const n = Number(rawN);
+  if (!Number.isInteger(n) || n < 1 || n > analysis.images.length || !analysis.images[n - 1]) return new NextResponse(null, { status: 404 });
 
   const sp = req.nextUrl.searchParams;
   const wantsFull = sp.get("size") === "full" || sp.get("download") === "1";
-  if (wantsFull) {
-    const access = await getAccessForEmail(analysis.email);
-    const unlocked = analysis.is_unlocked || access.unlimited !== null;
-    if (!unlocked) return NextResponse.json({ error: "Les photos retouchées en haute qualité font partie du rapport complet." }, { status: 403 });
+  const wantsSmall = !wantsFull && sp.get("size") === "small";
+  if (wantsFull && !(await isUnlocked())) {
+    return NextResponse.json({ error: "Les photos retouchées en haute qualité font partie de l'annonce complète." }, { status: 403, headers: NO_STORE });
   }
-  const max = wantsFull ? STUDIO_FULL_MAX : sp.get("size") === "small" ? STUDIO_SMALL_MAX : STUDIO_PREVIEW_MAX;
+  // Screen-size preview of a locked report: its showcase photo only (measurements, ?meta=1, are not pixels).
+  if (!wantsFull && !wantsSmall && sp.get("meta") !== "1" && !(await isUnlocked()) && (await showcase()) !== n) {
+    return NextResponse.json({ error: "Cette retouche fait partie de l'annonce complète." }, { status: 403, headers: NO_STORE });
+  }
+  const max = wantsFull ? STUDIO_FULL_MAX : wantsSmall ? STUDIO_SMALL_MAX : STUDIO_PREVIEW_MAX;
 
   let result: StudioResult;
   try {
-    result = await rememberStudio(`${id}:${n}:${max}`, async () => {
-      const bytes = await readStoredImage(path);
-      if (!bytes) throw new Error("unreadable");
-      // The paid file: best JPEG quality and full colour resolution (4:4:4), at the stored photo's own size.
-      return enhancePhoto(bytes, wantsFull ? { maxDimension: max, quality: 92, fullChroma: true } : { maxDimension: max });
-    });
+    result = await compute(n, max, wantsFull);
   } catch {
-    return new NextResponse(null, { status: 404 });
+    // The stored photo could not be read or retouched: an explicit error, never the original passed off as retouched.
+    return NextResponse.json({ error: "Retouche indisponible pour cette photo." }, { status: 502, headers: NO_STORE });
   }
 
   const headers = { "Cache-Control": "private, max-age=86400" };

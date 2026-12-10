@@ -5,8 +5,9 @@ import { preload as preloadResource } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Check, ChevronRight, Columns2, FastForward, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
 import { track } from "@/lib/analytics";
+import { setHeaderAction } from "@/lib/transformationStore";
 import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
-import type { Transformation, TxChange, TxChangeKind, TxPhoto } from "@/lib/transformation";
+import { TRANSFORMATION_LAYOUT, type Transformation, type TxChange, type TxChangeKind, type TxPhoto } from "@/lib/transformation";
 import { ListingPreview, changeNumber, reached, type RevealPhase, type Side } from "./ListingPreview";
 import { ContentStudio } from "./ContentStudio";
 import { PhotoStudio, studioUrl } from "./PhotoStudio";
@@ -50,7 +51,7 @@ export function TransformationExperience({
   pro = false,
   canUnlock,
   studio = false,
-  ctaLabel,
+  unlockPrice,
 }: {
   tx: Transformation;
   analysisId: string;
@@ -59,8 +60,8 @@ export function TransformationExperience({
   canUnlock: boolean;
   /** Photo studio prototype on (PHOTO_STUDIO=1): retouched photos on the optimised side. */
   studio?: boolean;
-  /** Unlock button text right after the reveal (same offer and price as the paywall). */
-  ctaLabel?: string;
+  /** Price of the purchase ("7,90 €"), for the secondary buttons (same offer as the paywall). */
+  unlockPrice?: string;
 }) {
   const [side, setSide] = useState<Side>("after");
   const [split, setSplit] = useState(false);
@@ -80,29 +81,63 @@ export function TransformationExperience({
   const token = useRef(0);
   const hasCoverOrOrder = tx.changes.some((c) => c.kind === "cover" || c.kind === "order");
   const hasTitle = tx.changes.some((c) => c.kind === "title") && Boolean(tx.after.title) && tx.after.title !== tx.before.title;
-  // What the retouch step shows: both covers (current, then new) full size, the other tiles small.
-  const revealImages = useCallback(() => {
-    const covers = [tx.before.gallery[0], tx.after.gallery[0]].filter(Boolean) as TxPhoto[];
-    const tiles = [...tx.before.gallery.slice(1, 6), ...tx.after.gallery.slice(1, 6)];
-    const urls = [...covers.map((p) => studioUrl(analysisId, p)), ...tiles.map((p) => studioUrl(analysisId, p, { small: true }))];
-    return [...new Set(urls)];
-  }, [tx, analysisId]);
+  const hasDescription = tx.changes.some((c) => c.kind === "description") && Boolean(tx.after.description);
+  // Locked report: the one photo the server serves full size (lib/studioShowcase.ts); the others only as small
+  // tiles. undefined = not known yet, null = none. Unlocked: every photo.
+  const [showcase, setShowcase] = useState<number | null | undefined>(tx.locked ? undefined : null);
+  const showcaseReady = useRef<Promise<number | null> | null>(null);
+  const loadShowcase = useCallback(() => {
+    if (!tx.locked || !studio) return Promise.resolve(null);
+    showcaseReady.current ??= fetch(`/api/photo-studio/${analysisId}/showcase`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (typeof j?.n === "number" ? (j.n as number) : null))
+      .catch(() => null)
+      .then((n) => {
+        setShowcase(n);
+        return n;
+      });
+    return showcaseReady.current;
+  }, [tx.locked, studio, analysisId]);
+  const comparable = useCallback((p: TxPhoto) => !tx.locked || p.n === showcase, [tx.locked, showcase]);
+  // The retouched file of a photo: full screen size only where allowed, otherwise the small tile.
+  const retouchedUrl = useCallback(
+    (p: TxPhoto, small?: boolean, show: number | null | undefined = showcase) =>
+      studioUrl(analysisId, p, { small: small || (tx.locked && p.n !== show) }),
+    [analysisId, tx.locked, showcase]
+  );
+  // What the retouch step shows: both covers (current, then new), the other tiles small.
+  const revealImages = useCallback(
+    (show: number | null | undefined = showcase) => {
+      const covers = [tx.before.gallery[0], tx.after.gallery[0]].filter(Boolean) as TxPhoto[];
+      const tiles = [...tx.before.gallery.slice(1, 6), ...tx.after.gallery.slice(1, 6)];
+      const urls = [...covers.map((p) => retouchedUrl(p, false, show)), ...tiles.map((p) => retouchedUrl(p, true, show))];
+      return [...new Set(urls)];
+    },
+    [tx, retouchedUrl, showcase]
+  );
   const play = useCallback(async () => {
     const me = ++token.current;
     setSide("after");
     setSplit(false);
     setPhase("before");
     setRun((r) => r + 1);
+    track("transformation_reveal_started", { analysisId, locked: tx.locked });
     const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
     const alive = () => token.current === me;
+    // Never stuck on a step (a tab in the background, a slow network): the end state after 25 s whatever happens.
+    window.setTimeout(() => {
+      if (alive()) setPhase("done");
+    }, 25000);
     // The retouched photos must be on screen when the sweep starts: fetched now, the current listing stays at
     // least 1.6 s, at most 5 s (a cold server), and the retouch step is skipped if they are still not there.
-    const ready = studio ? preload(revealImages(), 5000) : Promise.resolve(false);
-    const [loaded] = await Promise.all([ready, wait(1600)]);
+    const ready = studio
+      ? Promise.race([loadShowcase(), wait(2500).then(() => undefined)]).then((show) => preload(revealImages(show), 4000))
+      : Promise.resolve(false);
+    const [loaded] = await Promise.all([ready, wait(1400)]);
     if (!alive()) return;
     if (loaded) {
       setPhase("retouch");
-      await wait(2300);
+      await wait(2100);
       if (!alive()) return;
     }
     if (hasCoverOrOrder) {
@@ -112,18 +147,37 @@ export function TransformationExperience({
     }
     if (hasTitle) {
       setPhase("title");
-      await wait(2300);
+      await wait(2100);
+      if (!alive()) return;
+    }
+    if (hasDescription) {
+      setPhase("description");
+      await wait(1900);
       if (!alive()) return;
     }
     setPhase("done");
-  }, [studio, revealImages, hasCoverOrOrder, hasTitle]);
+    track("transformation_reveal_completed", { analysisId, locked: tx.locked });
+  }, [studio, revealImages, loadShowcase, hasCoverOrOrder, hasTitle, hasDescription, analysisId, tx.locked]);
+  // The visitor acted before the reveal started (Passer, a side chosen): it must not start after that.
+  const tookOver = useRef(false);
   const skip = () => {
+    tookOver.current = true;
     token.current++;
     setPhase("done");
     track("transformation_reveal_skipped", { analysisId });
   };
+  // The showcase is also needed when the reveal does not play (seen, switched off, reduced motion).
   useEffect(() => {
-    // Storage only exists in the browser: decided after hydration, on the next frame.
+    void loadShowcase();
+  }, [loadShowcase]);
+  // The latest play() without re-running the start effect: data arriving during the reveal (the showcase photo,
+  // the reduced-motion preference) used to re-run it, which cancelled the reveal in flight and jumped to the end.
+  const playRef = useRef(play);
+  useEffect(() => {
+    playRef.current = play;
+  }, [play]);
+  useEffect(() => {
+    // Storage only exists in the browser: decided after hydration, on the next frame. Once per report.
     const key = `gm_tx_revealed_${analysisId}`;
     let seen = false;
     let off = false;
@@ -131,13 +185,14 @@ export function TransformationExperience({
       seen = Boolean(sessionStorage.getItem(key));
       off = localStorage.getItem(AUTOPLAY_KEY) === "off";
     } catch {}
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const frame = requestAnimationFrame(() => {
       if (off) setAutoplay(false);
-      if (seen || off || reduce) {
+      if (seen || off || reducedMotion || tookOver.current) {
         setPhase("done");
         return;
       }
-      void play();
+      void playRef.current();
       try {
         sessionStorage.setItem(key, "1");
       } catch {}
@@ -148,7 +203,7 @@ export function TransformationExperience({
       // eslint-disable-next-line react-hooks/exhaustive-deps
       token.current++;
     };
-  }, [analysisId, play, reduce]);
+  }, [analysisId]);
   const toggleAutoplay = () => {
     const next = !autoplay;
     setAutoplay(next);
@@ -159,15 +214,37 @@ export function TransformationExperience({
     track("transformation_autoplay_changed", { analysisId, autoplay: next });
   };
   const playing = phase !== "done";
-  const steps: RevealPhase[] = ["before", ...(studio ? (["retouch"] as const) : []), ...(hasCoverOrOrder ? (["photos"] as const) : []), ...(hasTitle ? (["title"] as const) : []), "done"];
-  const enhanced = studio ? (p: TxPhoto, small?: boolean) => studioUrl(analysisId, p, { small }) : undefined;
-  // Retouched photos requested from the HTML itself (<link rel="preload">), before the page is even interactive:
-  // on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them.
-  if (studio) for (const u of revealImages()) preloadResource(u, { as: "image", fetchPriority: "high" });
+  const steps: RevealPhase[] = [
+    "before",
+    ...(studio ? (["retouch"] as const) : []),
+    ...(hasCoverOrOrder ? (["photos"] as const) : []),
+    ...(hasTitle ? (["title"] as const) : []),
+    ...(hasDescription ? (["description"] as const) : []),
+    "done",
+  ];
+  const enhanced = studio ? (p: TxPhoto, small?: boolean) => retouchedUrl(p, small) : undefined;
+  // Small retouched tiles requested from the HTML itself (<link rel="preload">), before the page is even
+  // interactive: on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them. (Full-size
+  // previews wait for the showcase answer on a locked report.)
+  if (studio) for (const p of [...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)]) preloadResource(studioUrl(analysisId, p, { small: true }), { as: "image", fetchPriority: "high" });
+
+  // Locked report: the header's main button leads to THIS report's paywall ("Récupérer mon annonce").
+  useEffect(() => {
+    if (!canUnlock) return;
+    setHeaderAction({
+      label: "Récupérer mon annonce",
+      onClick: () => {
+        track("transformation_unlock_clicked", { analysisId, from: "header" });
+        scrollToUnlock();
+      },
+    });
+    return () => setHeaderAction(null);
+  }, [canUnlock, analysisId]);
 
   const ref = useInViewOnce<HTMLElement>(() => {
     track("transformation_viewed", {
       analysisId,
+      layout: TRANSFORMATION_LAYOUT,
       locked: tx.locked,
       pro,
       changes: tx.changes.map((c) => c.kind).join(","),
@@ -177,10 +254,32 @@ export function TransformationExperience({
     });
   }, 0.2);
 
+  // The toggle shows what the card shows: "Actuelle" while the reveal starts from the current listing.
+  const shownSide: Side = playing && phase === "before" ? "before" : side;
   const choose = (next: Side, via: string) => {
-    if (next === side) return;
+    if (playing) {
+      // Choosing a side during the reveal ends it on that side, never a toggle out of step with the card.
+      tookOver.current = true;
+      token.current++;
+      setPhase("done");
+      track("transformation_reveal_skipped", { analysisId, via: "toggle" });
+    } else if (next === side) return;
     setSide(next);
     track("transformation_side_toggled", { analysisId, to: next, via });
+  };
+  const listingRef = useRef<HTMLDivElement>(null);
+  const replay = () => {
+    // Played where it can be seen: the card is brought back on screen only if it is not already there.
+    const el = listingRef.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.top > window.innerHeight * 0.6) {
+        const header = 90;
+        window.scrollTo({ top: window.scrollY + r.top - header - 70, behavior: reduce ? "auto" : "smooth" });
+      }
+    }
+    void play();
+    track("transformation_replayed", { analysisId });
   };
   const openChange = useCallback(
     (kind: TxChangeKind, via: string) => {
@@ -219,11 +318,11 @@ export function TransformationExperience({
         <button
           key={s}
           role="tab"
-          aria-selected={side === s}
+          aria-selected={shownSide === s}
           onClick={() => choose(s, "toggle")}
-          className={`relative z-10 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors sm:px-5 ${side === s ? "text-white" : "text-muted hover:text-foreground"}`}
+          className={`relative z-10 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors sm:px-5 ${shownSide === s ? "text-white" : "text-muted hover:text-foreground"}`}
         >
-          {side === s && (
+          {shownSide === s && (
             <motion.span
               layoutId="tx-toggle"
               className={`absolute inset-0 -z-10 rounded-full ${s === "after" ? "bg-accent" : "bg-foreground"}`}
@@ -249,6 +348,7 @@ export function TransformationExperience({
       onPhoto={openPhoto}
       onUnlock={canUnlock ? () => unlock("preview") : undefined}
       onSliderUsed={() => track("photo_studio_slider_used", { analysisId, photo: tx.after.cover?.n ?? null, from: "cover" })}
+      comparable={comparable}
     />
   );
 
@@ -258,7 +358,7 @@ export function TransformationExperience({
     ...(tx.changes.some((c) => c.kind === "cover") ? [{ key: "cover", label: "Nouvelle couverture", at: "photos" as const }] : []),
     ...(tx.changes.some((c) => c.kind === "order") ? [{ key: "order", label: "Photos réordonnées", at: "photos" as const }] : []),
     ...(tx.changes.some((c) => c.kind === "title") ? [{ key: "title", label: "Titre réécrit", at: "title" as const }] : []),
-    ...(tx.changes.some((c) => c.kind === "description") ? [{ key: "description", label: "Description réécrite", at: "done" as const }] : []),
+    ...(tx.changes.some((c) => c.kind === "description") ? [{ key: "description", label: "Description réécrite", at: (hasDescription ? "description" : "done") as RevealPhase }] : []),
   ];
   const lit = (at: RevealPhase) => reached(phase, at);
 
@@ -270,14 +370,14 @@ export function TransformationExperience({
         <h1 id="tx-heading" className="mx-auto mt-2 max-w-2xl font-display text-[27px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-[38px]">
           {pro ? "Voici cette annonce, optimisée." : "Voici ton annonce, optimisée."}
         </h1>
-        <ul className="mx-auto mt-4 flex max-w-2xl flex-wrap justify-center gap-2" aria-label="Améliorations">
+        <ul className="mx-auto mt-3 flex max-w-2xl flex-wrap justify-center gap-1.5 sm:mt-4 sm:gap-2" aria-label="Améliorations">
           {chips.map((c) => (
             <motion.li
               key={c.key}
               initial={false}
               animate={lit(c.at) ? { opacity: 1, scale: 1 } : { opacity: 0.35, scale: 0.96 }}
               transition={{ type: "spring", stiffness: 420, damping: 26 }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold sm:px-3 sm:py-1.5 sm:text-[13px] ${
                 lit(c.at) ? "bg-accent-soft text-accent-hover" : "bg-background-alt text-muted"
               }`}
             >
@@ -288,7 +388,8 @@ export function TransformationExperience({
       </div>
 
       {/* ---------------- Controls ---------------- */}
-      <div className="sticky top-3 z-30 mt-5 flex items-center justify-center gap-2">
+      {/* Controls stay with the preview (not sticky: they used to float over the site header, the studio and the paywall). */}
+      <div className="mt-4 flex items-center justify-center gap-2 sm:mt-5">
         {!split && toggle}
         {playing ? (
           <button
@@ -302,10 +403,7 @@ export function TransformationExperience({
         ) : (
           <button
             type="button"
-            onClick={() => {
-              void play();
-              track("transformation_replayed", { analysisId });
-            }}
+            onClick={replay}
             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2.5 text-[13.5px] font-semibold text-foreground shadow-sm hover:border-foreground/30"
             aria-label="Rejouer la transformation"
           >
@@ -338,7 +436,7 @@ export function TransformationExperience({
       </div>
 
       {/* ---------------- The listing ---------------- */}
-      <div className="relative mt-6">
+      <div ref={listingRef} className="relative mt-5 sm:mt-6">
         {/* Steps of the reveal (a filmed reveal shows where it is going). */}
         {playing && run > 0 && !split && (
           <div className="absolute -top-3 right-6 left-6 z-30 flex gap-1.5" aria-hidden>
@@ -392,44 +490,17 @@ export function TransformationExperience({
         )}
       </div>
 
-      <p className="mt-3 text-center text-[12.5px] text-muted-2">
+      <p className="mt-2.5 text-center text-[12.5px] text-muted-2">
         <button type="button" onClick={toggleAutoplay} className="underline underline-offset-4 hover:text-foreground" aria-pressed={!autoplay}>
           {autoplay ? "Désactiver l'animation automatique" : "Réactiver l'animation automatique"}
         </button>
       </p>
 
-      {/* ---------------- Right after the reveal: the offer (free page only) ---------------- */}
-      {canUnlock && ctaLabel && (
-        <motion.div
-          initial={false}
-          animate={phase === "done" ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-          transition={{ duration: 0.35 }}
-          className="mx-auto mt-5 flex max-w-3xl flex-col items-center gap-3 rounded-[22px] bg-foreground p-4 text-center sm:flex-row sm:p-5 sm:text-left"
-        >
-          <p className="flex-1 text-[15px] font-semibold leading-snug text-white">
-            {pro ? "Cette annonce optimisée est prête à publier." : "Ton annonce optimisée est prête à publier."}
-            <span className="block text-[13.5px] font-normal text-white/70">
-              Titres, description complète{studio ? ", photos retouchées en HD" : ""} et plan d&apos;action.
-            </span>
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              track("transformation_cta_clicked", { analysisId, from: "after_reveal" });
-              unlock("after_reveal");
-            }}
-            className="w-full shrink-0 rounded-full bg-accent px-5 py-3 text-[15px] font-semibold text-white shadow-[0_10px_30px_-10px_rgba(217,103,63,0.9)] hover:bg-accent-hover sm:w-auto"
-          >
-            {ctaLabel}
-          </button>
-        </motion.div>
-      )}
-
       {/* ---------------- Photo studio (prototype) ---------------- */}
-      {studio && <PhotoStudio tx={tx} analysisId={analysisId} onUnlock={canUnlock ? () => unlock("studio_photo") : undefined} />}
+      {studio && <PhotoStudio tx={tx} analysisId={analysisId} showcase={showcase} onUnlock={canUnlock ? (from) => unlock(from) : undefined} unlockLabel={unlockPrice} />}
 
       {/* ---------------- What changed ---------------- */}
-      <div className="mx-auto mt-12 max-w-3xl">
+      <div className="mx-auto mt-10 max-w-3xl sm:mt-12">
         <h2 className="font-display text-[22px] font-semibold tracking-tight text-foreground sm:text-[26px]">Ce que GuestMirror a changé</h2>
         <ol className="mt-5 divide-y divide-border overflow-hidden rounded-[22px] border border-border bg-card">
           {tx.changes.map((c) => {
@@ -570,23 +641,34 @@ function ChangeDetail({ tx, change, canUnlock, onUnlock }: { tx: Transformation;
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={d.cover.url} alt={`${s === "after" ? "Nouvelle" : "Ancienne"} couverture`} className="mt-2 aspect-[4/3] w-full rounded-xl object-cover" />
               )}
-              {change.kind === "title" && <p className="mt-2 text-[15px] font-semibold leading-snug text-foreground">{d.title ?? "—"}</p>}
+              {change.kind === "title" && (
+                <p className="mt-2 text-[15px] font-semibold leading-snug text-foreground">
+                  {d.title ?? "—"}
+                  {s === "after" && tx.after.titleIsExcerpt && <span className="font-normal text-muted"> … (suite dans l&apos;annonce complète)</span>}
+                </p>
+              )}
               {change.kind === "description" && (
                 <p className="mt-2 line-clamp-6 text-[13.5px] leading-relaxed text-foreground/85">{d.description ?? "Non conservée pour cette analyse."}</p>
               )}
               {change.kind === "order" && (
                 <div className="mt-2 grid grid-cols-3 gap-1.5">
-                  {d.gallery.slice(0, 6).map((p, i) => (
-                    <div key={p.n} className="relative">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={p.url}
-                        alt=""
-                        className="aspect-square w-full rounded-lg object-cover"
-                      />
-                      <span className="absolute top-1 left-1 rounded-full bg-black/60 px-1.5 text-[10.5px] font-semibold text-white">{i + 1}</span>
-                    </div>
-                  ))}
+                  {d.gallery.slice(0, 6).map((p, i) =>
+                    // Locked: the new cover is shown, the other places are part of the paid listing.
+                    s === "after" && tx.after.orderLocked && i > 0 ? (
+                      <div key={p.n} className="flex aspect-square w-full items-center justify-center rounded-lg bg-background-alt text-muted-2">
+                        <Lock size={14} />
+                      </div>
+                    ) : (
+                      <div key={p.n} className="relative">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.url} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                        <span className="absolute top-1 left-1 rounded-full bg-black/60 px-1.5 text-[10.5px] font-semibold text-white">
+                          {i + 1}
+                          {s === "after" ? ` · ph. ${p.n}` : ""}
+                        </span>
+                      </div>
+                    )
+                  )}
                 </div>
               )}
             </div>

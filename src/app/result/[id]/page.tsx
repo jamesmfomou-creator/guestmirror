@@ -197,7 +197,7 @@ export default async function ResultPage({
   const txLines = tx && !unlocked ? transformationUnlockLines(tx, analysis.result.weaknesses?.length ?? 0, { studio }) : [];
 
   return (
-    <div className="px-5 pb-24 pt-12 sm:pt-16">
+    <div className={`px-5 pt-12 sm:pt-16 ${tx ? "pb-12 sm:pb-16" : "pb-24"}`}>
       {/* B2B: opened from "Mes logements" (?from=logements, set by the
           dashboard links only). Every other visit renders as before. */}
       {sp.from === "logements" && (
@@ -359,8 +359,22 @@ export default async function ResultPage({
             pro={pro}
             canUnlock={!unlocked && !creditUsable}
             studio={studio}
-            ctaLabel={`Débloquer mon annonce optimisée — ${formatEur(OFFERS.one_time.amountEur)}`}
+            unlockPrice={formatEur(OFFERS.one_time.amountEur)}
           />
+          {/* Locked: a compact reminder of the current score and the main issue, right before the paywall
+              (the full diagnostic stays below, folded). The score is today's: never a projected one. */}
+          {!unlocked && !creditUsable && freeReveal && (
+            <div className="mx-auto mt-10 flex max-w-3xl items-center gap-4 rounded-[22px] border border-border bg-card px-5 py-4 sm:px-6">
+              <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full border-[3px] border-score-low/70 font-display text-[17px] font-semibold leading-none text-foreground">
+                {analysis.overall_score}
+                <span className="text-[9.5px] font-normal text-muted">/100</span>
+              </span>
+              <span className="min-w-0 text-[14px] leading-snug text-muted">
+                <span className="block font-semibold text-foreground">Score actuel de ton annonce</span>
+                {freeReveal.insight ? <>Point principal : « {freeReveal.insight.title} »</> : `${freeReveal.weaknessCount} points méritent ton attention.`}
+              </span>
+            </div>
+          )}
           {!unlocked && !creditUsable && (
             <TransformationPaywall analysisId={id} lines={txLines} canceled={sp.canceled === "1"} inputMethod={resultInputMethod} />
           )}
@@ -368,7 +382,10 @@ export default async function ResultPage({
             <DiagnosticDetails analysisId={id} score={analysis.overall_score}>
               <ScoreHeader result={analysis.result} locked hideBreakdown={false} attentionCount={freeReveal.weaknessCount} />
               <FreeInsight reveal={freeReveal} analysisId={id} />
-              <p className="mx-auto mt-10 max-w-xl text-center text-xs leading-relaxed text-muted-2">{analysis.result.disclaimer}</p>
+              <p className="mx-auto mt-10 max-w-xl text-center text-xs leading-relaxed text-muted-2">
+                Le score GuestMirror est une estimation produite à partir des éléments visibles de l&apos;annonce. Il ne prédit ni ne garantit les clics ou
+                les réservations.
+              </p>
             </DiagnosticDetails>
           )}
         </div>
