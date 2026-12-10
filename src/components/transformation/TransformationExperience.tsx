@@ -80,6 +80,13 @@ export function TransformationExperience({
   const token = useRef(0);
   const hasCoverOrOrder = tx.changes.some((c) => c.kind === "cover" || c.kind === "order");
   const hasTitle = tx.changes.some((c) => c.kind === "title") && Boolean(tx.after.title) && tx.after.title !== tx.before.title;
+  // What the retouch step shows: both covers (current, then new) full size, the other tiles small.
+  const revealImages = useCallback(() => {
+    const covers = [tx.before.gallery[0], tx.after.gallery[0]].filter(Boolean) as TxPhoto[];
+    const tiles = [...tx.before.gallery.slice(1, 6), ...tx.after.gallery.slice(1, 6)];
+    const urls = [...covers.map((p) => studioUrl(analysisId, p)), ...tiles.map((p) => studioUrl(analysisId, p, { small: true }))];
+    return [...new Set(urls)];
+  }, [tx, analysisId]);
   const play = useCallback(async () => {
     const me = ++token.current;
     setSide("after");
@@ -90,7 +97,7 @@ export function TransformationExperience({
     const alive = () => token.current === me;
     // The retouched photos must be on screen when the sweep starts: fetched now, the current listing stays at
     // least 1.6 s, at most 5 s (a cold server), and the retouch step is skipped if they are still not there.
-    const ready = studio ? preload(tx.after.gallery.slice(0, 6).map((p) => studioUrl(analysisId, p)), 5000) : Promise.resolve(false);
+    const ready = studio ? preload(revealImages(), 5000) : Promise.resolve(false);
     const [loaded] = await Promise.all([ready, wait(1600)]);
     if (!alive()) return;
     if (loaded) {
@@ -109,7 +116,7 @@ export function TransformationExperience({
       if (!alive()) return;
     }
     setPhase("done");
-  }, [studio, tx, analysisId, hasCoverOrOrder, hasTitle]);
+  }, [studio, revealImages, hasCoverOrOrder, hasTitle]);
   const skip = () => {
     token.current++;
     setPhase("done");
@@ -153,10 +160,10 @@ export function TransformationExperience({
   };
   const playing = phase !== "done";
   const steps: RevealPhase[] = ["before", ...(studio ? (["retouch"] as const) : []), ...(hasCoverOrOrder ? (["photos"] as const) : []), ...(hasTitle ? (["title"] as const) : []), "done"];
-  const enhanced = studio ? (p: TxPhoto) => studioUrl(analysisId, p) : undefined;
+  const enhanced = studio ? (p: TxPhoto, small?: boolean) => studioUrl(analysisId, p, { small }) : undefined;
   // Retouched photos requested from the HTML itself (<link rel="preload">), before the page is even interactive:
   // on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them.
-  if (studio) for (const p of tx.after.gallery.slice(0, 6)) preloadResource(studioUrl(analysisId, p), { as: "image", fetchPriority: "high" });
+  if (studio) for (const u of revealImages()) preloadResource(u, { as: "image", fetchPriority: "high" });
 
   const ref = useInViewOnce<HTMLElement>(() => {
     track("transformation_viewed", {

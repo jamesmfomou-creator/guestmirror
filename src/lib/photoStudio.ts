@@ -526,4 +526,6 @@ export function photoStudioEnabled(env: Record<string, string | undefined> = pro
 
 /** Free page: a screen-sized preview. Paid: the full stored size (photos are stored at 1280 px max), downloadable. */
 export const STUDIO_PREVIEW_MAX = 960;
+/** Gallery tiles of the reveal: lighter, so the retouch step is ready quickly even on a cold server. */
+export const STUDIO_SMALL_MAX = 640;
 export const STUDIO_FULL_MAX = 1280;

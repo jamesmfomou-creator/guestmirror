@@ -163,7 +163,7 @@ export function ListingPreview({
   onPhoto: (p: TxPhoto, side: Side) => void;
   onUnlock?: () => void;
   /** Retouched version of a photo (photo studio), or null when the studio is off. */
-  enhanced?: (p: TxPhoto) => string | null;
+  enhanced?: (p: TxPhoto, small?: boolean) => string | null;
   /** Play the automatic before/after pass on the cover slider (reveal). */
   sweep?: boolean;
   onSliderUsed?: () => void;
@@ -180,7 +180,8 @@ export function ListingPreview({
   const data = after ? tx.after : tx.before;
   const gallery = (showsNewOrder ? tx.after.gallery : tx.before.gallery).slice(0, 8);
   const cover = gallery[0] ?? null;
-  const srcOf = (p: TxPhoto) => (retouched && enhanced ? (enhanced(p) ?? p.url) : p.url);
+  // `small`: gallery tiles, a lighter retouched file (faster on a cold server, sharp at tile size).
+  const srcOf = (p: TxPhoto, small = false) => (retouched && enhanced ? (enhanced(p, small) ?? p.url) : p.url);
   // During the retouch step each tile wipes from the original to the retouched photo, one after the other.
   const wipe = (p: TxPhoto, i: number) => (after && phase === "retouch" && enhanced && enhanced(p) ? { wipeFrom: p.url, wipeDelay: 0.15 + i * 0.22 } : {});
   const showDescription = Boolean(data.description || !after || tx.before.description);
@@ -247,7 +248,7 @@ export function ListingPreview({
         <div className="grid grid-cols-5 gap-1.5 px-2 pt-2">
           {gallery.slice(1, 6).map((p, i) => (
             <motion.div key={p.n} layoutId={`${side}-tile-${p.n}`} transition={layoutTransition} className="relative aspect-square overflow-hidden rounded-lg">
-              <Photo src={srcOf(p)} alt={altFor(p, i + 1)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i + 1)} />
+              <Photo src={srcOf(p, true)} alt={altFor(p, i + 1)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i + 1)} />
               {reorderBadge(p, i + 1)}
             </motion.div>
           ))}
@@ -286,7 +287,7 @@ export function ListingPreview({
                     : "";
         return (
           <motion.div key={p.n} layoutId={`${side}-m-${p.n}`} transition={layoutTransition} className={`relative overflow-hidden ${cls}`}>
-            {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p)} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i)} />}
+            {i === 0 ? coverBlock("h-full w-full", "") : <Photo src={srcOf(p, true)} alt={altFor(p, i)} className="h-full w-full" onOpen={() => onPhoto(p, side)} {...wipe(p, i)} />}
             {i > 0 && reorderBadge(p, i)}
             {i === n - 1 && gallery.length > n && (
               <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-foreground">

@@ -13,9 +13,10 @@ import { BeforeAfterSlider } from "./BeforeAfterSlider";
 // pixels; a photo that needed nothing is said so. The comparison is free;
 // the full-quality files are part of the paid report.
 
-export function studioUrl(analysisId: string, p: TxPhoto, opts: { full?: boolean; download?: boolean; meta?: boolean } = {}): string {
+export function studioUrl(analysisId: string, p: TxPhoto, opts: { full?: boolean; download?: boolean; meta?: boolean; small?: boolean } = {}): string {
   const q = new URLSearchParams();
   if (opts.full) q.set("size", "full");
+  else if (opts.small) q.set("size", "small");
   if (opts.download) q.set("download", "1");
   if (opts.meta) q.set("meta", "1");
   const s = q.toString();

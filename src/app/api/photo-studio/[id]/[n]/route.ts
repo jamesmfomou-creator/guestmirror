@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { readStoredImage } from "@/lib/images";
-import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, type StudioResult } from "@/lib/photoStudio";
+import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, STUDIO_SMALL_MAX, type StudioResult } from "@/lib/photoStudio";
 
-// GET /api/photo-studio/<analysis id>/<photo number>[?size=full][&download=1][&meta=1]
+// GET /api/photo-studio/<analysis id>/<photo number>[?size=full|small][&download=1][&meta=1]
 //
 // The retouched version of one analysed photo, computed on the fly from the
 // stored copy (lib/photoStudio.ts: global corrections only, nothing
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const unlocked = analysis.is_unlocked || access.unlimited !== null;
     if (!unlocked) return NextResponse.json({ error: "Les photos retouchées en haute qualité font partie du rapport complet." }, { status: 403 });
   }
-  const max = wantsFull ? STUDIO_FULL_MAX : STUDIO_PREVIEW_MAX;
+  const max = wantsFull ? STUDIO_FULL_MAX : sp.get("size") === "small" ? STUDIO_SMALL_MAX : STUDIO_PREVIEW_MAX;
 
   let result: StudioResult;
   try {
