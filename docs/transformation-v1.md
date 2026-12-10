@@ -379,3 +379,89 @@ No new major feature. Commits after 424a0b9: studio naturalness fix, 8de0742 (co
 - Paid / Pro: 2–5 downloads, ZIP 200.
 - Pro without a session: report and ZIP 404.
 - No "Non fourni" text, no page errors. PROBLEMS: none.
+
+## tx_layout_v2: free demonstration vs paid listing (2026-12-11, staging only, 066fda9)
+Goal: the free page shows what the transformation can do, and the 7,90 € purchase delivers the complete listing. Prices, the Stripe products and the paywall experiment running until 14/12 are unchanged.
+
+### Bugs fixed (root causes)
+- **Empty beige comparators**
+  - Cause: about 15 retouches computed on demand in parallel on a cold server, with no loading or error state.
+  - Fix:
+    - a comparator shows only once both images are loaded, with a shimmer and "Retouche en cours…" until then;
+    - "Réessayer" on error;
+    - a compute failure now returns 502 (was 404);
+    - the free page computes a single 960 px preview, and the thumbnails are `size=small`.
+- **Reveal stuck or skipped to the end**
+  - Cause: the start effect depended on `play`/`reduce`. Data arriving mid-reveal (the showcase, or the reduced-motion value going from null to a boolean) re-ran the effect, cancelled the reveal and jumped to "done".
+  - Fix: `playRef`, an effect keyed on `[analysisId]` only, and a `tookOver` ref (Passer and the toggle take over and end the reveal).
+- **Toggle out of sync**
+  - Cause: "Optimisée" was highlighted while the card still showed the current listing.
+  - Fix: the toggle follows `shownSide`.
+- **Sticky overlap**
+  - Cause: the controls were `sticky top-3 z-30` under a translucent sticky header.
+  - Fix: the controls are no longer sticky, the header is `bg-card/95` when scrolled, and the header respects the top safe area.
+- **Free API exposure**
+  - Cause: all 5 retouches were served free at 960 px.
+  - Fix: when the report is locked, 960 px is served only for the "showcase" photo; any other photo returns 403, as do full size and the ZIP.
+
+### Free vs paid split
+| | Free | Paid / Pro |
+|---|---|---|
+| Reveal | 6 steps (current, retouching, photos, title, description, optimised) | same |
+| Photos | 1 interactive comparator (showcase = first changed photo in the recommended order) plus small locked thumbnails | all comparators, downloads up to 1 280 px, ZIP |
+| Title | about 60 % of the words, rest masked: "Ton nouveau titre est prêt." | full title plus variants |
+| Description | 160 characters: "Ta description complète est prête à publier." | full text |
+| Order | new cover only, rest in the current order (`orderLocked`) | full order plus the role of each photo |
+| Diagnostic | score reminder plus the main point before the paywall | full |
+Server side: the full title is absent from the free HTML (verified by `audit/leak.py`), and the photo API returns 403 outside the showcase.
+
+### Page (section order)
+1. Discovery
+2. Reveal
+3. Preview
+4. Studio (1 comparator plus 4 thumbnails)
+5. Changes summary
+6. Score reminder
+7. Paywall `transformation_v2`:
+   - title: "Ton annonce optimisée est prête.";
+   - CTA: "Récupérer mon annonce — 7,90 €";
+   - reassurance: "Paiement unique · Sans abonnement · Paiement sécurisé par Stripe".
+8. Secondary offers
+9. Diagnostic
+10. Footer
+
+Also:
+- The header shows the "Récupérer mon annonce" CTA while the report is locked.
+- Mobile 390 px: the paywall starts at about 3 100 px (page 4 800 px, previously 5 800).
+
+### Analytics
+- New events:
+  - `transformation_reveal_started` and `transformation_reveal_completed`;
+  - `photo_studio_locked_photo_clicked`;
+  - `photo_studio_image_error`.
+- `transformation_viewed` carries `layout: tx_layout_v2`, and the paywall carries `presentation: transformation_v2`.
+- Compare cohorts by `layout`/`presentation`, never across the 14/12 break.
+
+### Validation (staging + local TEST)
+- 320 / 375 / 390 / 430 / 768 / 1280 / 1440 px.
+- 6 listing types, free and paid.
+- Pro: login, listings and report, with the ZIP returning 200.
+- Access matrix:
+  - free: showcase 200, other previews 403, full 403, ZIP 403;
+  - paid: 200 everywhere;
+  - Pro without a session: 404.
+- Skip / replay / toggle / modals / reload / reduced motion: OK.
+- Stripe TEST payment (4242 card, `cs_test_` session) → webhook → report unlocked in under 6 s.
+- vitest: 666 tests pass; tsc and eslint clean.
+
+### Known limitations
+- The small retouched thumbnails (640 px) and the 960 px showcase can still be saved by a free user.
+- Clicking "Passer" before hydration does nothing.
+- Safari iOS and Chrome Android were only emulated (Chromium).
+- Cold start takes 2–5 s; the reveal waits at most about 5 s for the images.
+
+### Staging settings to clean up after validation
+- `DEMO_MODE=false` (real import plus billed AI).
+- `STAGING_SHOW_ACCESS_CODES=1` with `EMAIL_DELIVERY_DISABLED=1`.
+- `STRIPE_WEBHOOK_SECRET` pointing to the Stripe TEST endpoint `we_1UlDdPAV5mFz3N4JDfaLzjyi`.
+- The QA test promo code.
