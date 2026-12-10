@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAnalysisForViewer } from "@/lib/b2b/reportPrivacy";
 import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { readStoredImage } from "@/lib/images";
+import { rememberStudio } from "@/lib/photoStudioCache";
 import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, STUDIO_SMALL_MAX, type StudioResult } from "@/lib/photoStudio";
 
 // GET /api/photo-studio/<analysis id>/<photo number>[?size=full|small][&download=1][&meta=1]
@@ -14,19 +15,6 @@ import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, 
 // of the paid report.
 
 export const runtime = "nodejs";
-
-// Per-instance memo: the image and its ?meta=1 sibling are asked for together.
-const memo = new Map<string, Promise<StudioResult>>();
-function remember(key: string, make: () => Promise<StudioResult>): Promise<StudioResult> {
-  let p = memo.get(key);
-  if (!p) {
-    p = make();
-    memo.set(key, p);
-    p.catch(() => memo.delete(key));
-    if (memo.size > 40) memo.delete(memo.keys().next().value!);
-  }
-  return p;
-}
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string; n: string }> }) {
   if (!photoStudioEnabled()) return new NextResponse(null, { status: 404 });
@@ -48,7 +36,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   let result: StudioResult;
   try {
-    result = await remember(`${id}:${n}:${max}`, async () => {
+    result = await rememberStudio(`${id}:${n}:${max}`, async () => {
       const bytes = await readStoredImage(path);
       if (!bytes) throw new Error("unreadable");
       // The paid file: best JPEG quality and full colour resolution (4:4:4), at the stored photo's own size.

@@ -42,6 +42,7 @@ export const ANALYTICS_EVENTS = [
   "photo_studio_slider_used",
   "photo_studio_download_clicked",
   "photo_studio_hero_shown",
+  "photo_studio_zip_clicked",
   "result_time_spent",
   // Core funnel: landing -> payment.
   "landing_view",

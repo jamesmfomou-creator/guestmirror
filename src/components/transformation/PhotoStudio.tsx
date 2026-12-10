@@ -164,6 +164,16 @@ export function PhotoStudio({ tx, analysisId, onUnlock }: { tx: Transformation; 
           Lumière, couleurs, contraste et perspective corrigés photo par photo. Rien n&apos;est ajouté ni retiré : c&apos;est ton logement, tel qu&apos;il est,
           mieux photographié. Fais glisser pour comparer.
         </p>
+        {!tx.locked && (
+          <a
+            href={`/api/photo-studio/${analysisId}/zip`}
+            onClick={() => track("photo_studio_zip_clicked", { analysisId, photos: photos.length })}
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-[14.5px] font-semibold text-white hover:bg-foreground/90"
+          >
+            <Download size={16} /> Télécharger toutes les photos (ZIP)
+            <span className="font-normal text-white/70">· dans l&apos;ordre recommandé</span>
+          </a>
+        )}
       </div>
 
       {hero && heroMeta && (
