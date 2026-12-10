@@ -31,6 +31,8 @@ export interface AirbnbListingData {
   bedroomCount: number | null;
   bedCount: number | null;
   bathroomCount: number | null;
+  /** Public average rating from the same og:title line ("★4,92" -> "4,92"), or null (new listing, absent). */
+  rating: string | null;
 }
 
 export type AirbnbExtractResult =
@@ -68,14 +70,16 @@ function decodeHtmlEntities(s: string): string {
 // and merged into whichever data object is returned. Best-effort only --
 // any field that doesn't match stays null, and null is always treated as
 // "unknown", never as zero.
-function parseRoomCounts(html: string): { bedroomCount: number | null; bedCount: number | null; bathroomCount: number | null } {
+function parseRoomCounts(html: string): { bedroomCount: number | null; bedCount: number | null; bathroomCount: number | null; rating: string | null } {
   const ogTitle = html.match(/<meta property="og:title" content="([^"]+)"/)?.[1];
-  if (!ogTitle) return { bedroomCount: null, bedCount: null, bathroomCount: null };
+  if (!ogTitle) return { bedroomCount: null, bedCount: null, bathroomCount: null, rating: null };
   const decoded = decodeHtmlEntities(ogTitle);
   const bedroomCount = decoded.match(/(\d+)\s*(?:chambres?|bedrooms?)/i)?.[1];
   const bedCount = decoded.match(/(\d+)\s*(?:lits?|beds?)/i)?.[1];
   const bathroomCount = decoded.match(/(\d+)\s*(?:salles? de bain|baths?|bathrooms?)/i)?.[1];
+  const rating = decoded.match(/★\s*(\d(?:[.,]\d{1,2})?)\b/)?.[1]?.replace(".", ",") ?? null;
   return {
+    rating,
     bedroomCount: bedroomCount ? Number(bedroomCount) : null,
     bedCount: bedCount ? Number(bedCount) : null,
     bathroomCount: bathroomCount ? Number(bathroomCount) : null,

@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function CopyButton({ text, label = "Copier", className }: { text: string; label?: string; className?: string }) {
+export function CopyButton({ text, label = "Copier", className, onCopied }: { text: string; label?: string; className?: string; onCopied?: () => void }) {
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      onCopied?.();
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // clipboard API unavailable; fail silently

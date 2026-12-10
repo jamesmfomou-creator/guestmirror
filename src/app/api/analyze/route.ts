@@ -226,6 +226,7 @@ export async function POST(req: NextRequest) {
     bedroomCount: number | null;
     bedCount: number | null;
     bathroomCount: number | null;
+    rating: string | null;
   } | null = null;
   let effectiveCity = data.city || null;
   let effectiveGuestCapacity = data.guest_capacity || null;
@@ -286,6 +287,7 @@ export async function POST(req: NextRequest) {
         bedroomCount: extraction.data.bedroomCount,
         bedCount: extraction.data.bedCount,
         bathroomCount: extraction.data.bathroomCount,
+        rating: extraction.data.rating,
       };
       effectiveCity = extraction.data.city ?? effectiveCity;
       effectiveGuestCapacity = extraction.data.guestCapacity ?? effectiveGuestCapacity;
@@ -440,6 +442,15 @@ export async function POST(req: NextRequest) {
     // free Avant / Après preview (lib/listingMakeover.ts). Capped excerpt only.
     const extractedExcerpt = descriptionExcerpt(extractedListingText?.description);
     if (extractedExcerpt) result = { ...result, listing_description_excerpt: extractedExcerpt };
+    // Public facts of the listing page (Airbnb's own og:title line), kept for
+    // the transformation preview (lib/transformation.ts). Never produced by
+    // the model; only what was actually read, null otherwise.
+    if (extractedListingText) {
+      const { bedroomCount, bedCount, bathroomCount, rating } = extractedListingText;
+      if (bedroomCount !== null || bedCount !== null || bathroomCount !== null || rating !== null) {
+        result = { ...result, listing_facts: { bedrooms: bedroomCount, beds: bedCount, baths: bathroomCount, rating } };
+      }
+    }
     // Kept with the report so the result page can say which photos were
     // analysed (never produced by the model; absent on older reports).
     result = { ...result, photo_coverage: photoCoverage };

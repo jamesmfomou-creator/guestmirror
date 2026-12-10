@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import { DEMO_RESULT } from "./demo-data";
+import type { AnalysisResult } from "./types";
+import { buildTransformation, LOCKED_DESCRIPTION_MAX, normalizedOrder } from "./transformation";
+
+const IMAGES = ["https://x/1.jpg", "https://x/2.jpg", "https://x/3.jpg", "https://x/4.jpg", "https://x/5.jpg"];
+const base = (over: Partial<AnalysisResult> & Record<string, unknown> = {}): AnalysisResult =>
+  ({
+    ...structuredClone(DEMO_RESULT),
+    listing_title: "Superbe appartement au cœur de Marseille",
+    listing_description_excerpt: "Bel appartement très agréable. Idéalement situé.",
+    ...over,
+  }) as AnalysisResult;
+
+const json = (v: unknown) => JSON.stringify(v);
+
+describe("normalizedOrder", () => {
+  it("keeps a valid permutation", () => expect(normalizedOrder([3, 1, 2], 3)).toEqual([3, 1, 2]));
+  it("drops invalid and repeated numbers, appends forgotten photos in their order", () =>
+    expect(normalizedOrder([4, 4, 9, 0, 2, "1", 1.5], 5)).toEqual([4, 2, 1, 3, 5]));
+  it("no order: current order", () => expect(normalizedOrder(null, 3)).toEqual([1, 2, 3]));
+});
+
+describe("buildTransformation — unlocked report", () => {
+  const r = base();
+  const t = buildTransformation(r, IMAGES, { locked: false, city: "Marseille", guestCapacity: "4" })!;
+
+  it("before = the real listing in its current order", () => {
+    expect(t.before.title).toBe("Superbe appartement au cœur de Marseille");
+    expect(t.before.gallery.map((p) => p.n)).toEqual([1, 2, 3, 4, 5]);
+    expect(t.before.cover?.url).toBe(IMAGES[0]);
+    expect(t.before.description).toBe("Bel appartement très agréable. Idéalement situé.");
+  });
+
+  it("after = the report's recommended order, first different title, full rewritten description", () => {
+    expect(t.after.gallery.map((p) => p.n)).toEqual(normalizedOrder(r.recommended_photo_order, 5));
+    expect(t.after.cover?.n).toBe(r.recommended_photo_order[0]);
+    expect(t.after.title).toBe(r.title_analysis.suggested_titles[0]);
+    expect(t.after.description).toBe(r.description_analysis.improved_description.trim());
+    expect(t.after.descriptionIsExcerpt).toBe(false);
+    expect(t.after.orderLocked).toBe(false);
+  });
+
+  it("carries the paid content: every title variant, photo verdicts, missing information", () => {
+    expect(t.titleVariants.length).toBeGreaterThan(1);
+    expect(t.after.gallery.every((p) => p.score !== null)).toBe(true);
+    expect(t.missingInformation.length).toBeGreaterThan(0);
+  });
+
+  it("each change says why, in the report's own words", () => {
+    const kinds = t.changes.map((c) => c.kind);
+    expect(kinds).toContain("cover");
+    expect(kinds).toContain("title");
+    expect(kinds).toContain("description");
+    for (const c of t.changes.filter((c) => c.kind !== "order")) expect(c.reasons.length).toBeGreaterThan(0);
+  });
+
+  it("facts are only what is known (no guess)", () => {
+    expect(t.facts).toEqual({ city: "Marseille", propertyType: null, guests: "4", bedrooms: null, beds: null, baths: null, rating: null });
+    const withFacts = buildTransformation(base({ listing_facts: { bedrooms: 2, beds: 3, baths: 1, rating: "4,87" } }), IMAGES, { locked: false })!;
+    expect(withFacts.facts).toMatchObject({ bedrooms: 2, beds: 3, baths: 1, rating: "4,87" });
+  });
+});
+
+describe("buildTransformation — locked report (free page boundary)", () => {
+  const r = base();
+  const t = buildTransformation(r, IMAGES, { locked: true, city: "Marseille" })!;
+  const payload = json(t);
+
+  it("shows the recommended cover and one optimised title", () => {
+    expect(t.after.cover?.n).toBe(r.recommended_photo_order[0]);
+    expect(t.after.title).toBe(r.title_analysis.suggested_titles[0]);
+  });
+
+  it("the rest of the photo order is not in the payload: current order after the new cover", () => {
+    const cover = r.recommended_photo_order[0];
+    expect(t.after.gallery.map((p) => p.n)).toEqual([cover, ...[1, 2, 3, 4, 5].filter((n) => n !== cover)]);
+    expect(t.after.orderLocked).toBe(true);
+  });
+
+  it("never carries the other titles, the full description, photo verdicts or missing information", () => {
+    expect(t.titleVariants).toEqual([]);
+    expect(t.titleVariantCount).toBeGreaterThan(1);
+    for (const other of r.title_analysis.suggested_titles.slice(1)) expect(payload).not.toContain(other);
+    expect(t.after.description!.length).toBeLessThanOrEqual(LOCKED_DESCRIPTION_MAX);
+    expect(t.after.descriptionIsExcerpt).toBe(true);
+    expect(payload).not.toContain(r.description_analysis.improved_description.slice(-80));
+    for (const p of r.photo_analysis) {
+      expect(payload).not.toContain(p.recommendation);
+      for (const w of p.weaknesses) expect(payload).not.toContain(w);
+    }
+    for (const m of r.description_analysis.missing_information) expect(payload).not.toContain(m);
+    for (const a of r.action_plan) expect(payload).not.toContain(a);
+    for (const w of r.weaknesses) expect(payload).not.toContain(w.recommendation);
+    expect(t.after.gallery.every((p) => p.score === null && p.note === null)).toBe(true);
+  });
+
+  it("at most the report's first issue per change", () => {
+    for (const c of t.changes) expect(c.reasons.length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("buildTransformation — edge cases", () => {
+  it("nothing to transform: null (the page keeps the classic result)", () => {
+    const r = base({
+      recommended_photo_order: [1, 2, 3, 4, 5],
+      title_analysis: { current_title: "A", issues: [], suggested_titles: [] },
+      description_analysis: { issues: [], missing_information: [], improved_description: "" },
+    });
+    expect(buildTransformation(r, IMAGES, { locked: false })).toBeNull();
+  });
+
+  it("a single photo: no order change, cover unchanged", () => {
+    const t = buildTransformation(base({ recommended_photo_order: [1] }), IMAGES.slice(0, 1), { locked: false })!;
+    expect(t.changes.map((c) => c.kind)).not.toContain("order");
+    expect(t.changes.map((c) => c.kind)).not.toContain("cover");
+    expect(t.after.cover?.url).toBe(IMAGES[0]);
+  });
+
+  it("a photo not stored (empty slot) is never shown and keeps the others' numbers", () => {
+    const imgs = [IMAGES[0], "", IMAGES[2], IMAGES[3], IMAGES[4]];
+    const t = buildTransformation(base({ recommended_photo_order: [2, 3, 1, 4, 5] }), imgs, { locked: false })!;
+    expect(t.after.gallery.map((p) => p.n)).toEqual([3, 1, 4, 5]);
+    expect(t.after.cover?.n).toBe(3);
+    expect(t.photosAnalysed).toBe(4);
+  });
+
+  it("broken model text is never shown", () => {
+    const t = buildTransformation(
+      base({ title_analysis: { current_title: "x", issues: ["<parameter name=x>"], suggested_titles: ['{"a":1}', "Studio lumineux près du Vieux-Port"] } }),
+      IMAGES,
+      { locked: false }
+    )!;
+    expect(t.after.title).toBe("Studio lumineux près du Vieux-Port");
+    expect(json(t)).not.toContain("parameter");
+  });
+
+  it("a title over Airbnb's limit is never proposed", () => {
+    const long = "Magnifique appartement lumineux avec terrasse vue mer à Marseille";
+    const t = buildTransformation(base({ title_analysis: { current_title: "x", issues: [], suggested_titles: [long, "Terrasse vue mer à Marseille"] } }), IMAGES, { locked: false })!;
+    expect(t.after.title).toBe("Terrasse vue mer à Marseille");
+    expect(t.titleVariants).not.toContain(long);
+  });
+
+  it("a title already good is kept and said so", () => {
+    const cur = "Superbe appartement au cœur de Marseille";
+    const t = buildTransformation(base({ title_analysis: { current_title: cur, issues: [], suggested_titles: [cur] } }), IMAGES, { locked: false })!;
+    expect(t.titleKept).toBe(true);
+    expect(t.after.title).toBe(cur);
+    expect(t.changes.map((c) => c.kind)).not.toContain("title");
+  });
+
+  it("no real description stored: before.description is null (never a placeholder)", () => {
+    const t = buildTransformation(base({ listing_description_excerpt: undefined }), IMAGES, { locked: false })!;
+    expect(t.before.description).toBeNull();
+  });
+});
+
+import { transformationUnlockLines } from "./transformation";
+describe("transformationUnlockLines", () => {
+  it("counts only, nothing of the report's content", () => {
+    const r = base();
+    const t = buildTransformation(r, IMAGES, { locked: true })!;
+    const lines = transformationUnlockLines(t, r.weaknesses.length);
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    const text = lines.join(" ");
+    for (const s of r.title_analysis.suggested_titles) expect(text).not.toContain(s);
+    expect(text).toContain(`${r.weaknesses.length} point`);
+  });
+});
+
+import { isMetaText } from "./transformation";
+describe("model meta text (refusals) is never a rewritten description", () => {
+  const refusals = [
+    "Je ne peux pas proposer de description améliorée car aucune description actuelle ne m'a été fournie.",
+    "Je n'ai pas le texte de description actuel sous les yeux, donc je ne peux pas le réécrire précisément.",
+    "Je ne peux pas proposer une description améliorée pertinente tant que le lien ne renvoie pas vers la vraie fiche.",
+  ];
+  it("detects them", () => refusals.forEach((r) => expect(isMetaText(r)).toBe(true)));
+  it("keeps real descriptions", () => {
+    expect(isMetaText("Profitez d'une terrasse avec vue dégagée, en plein cœur de Marseille.")).toBe(false);
+    expect(isMetaText("Je vous accueille dans mon appartement lumineux, à deux pas de la plage.")).toBe(false);
+  });
+  it("the transformation drops it", () => {
+    const t = buildTransformation(base({ description_analysis: { issues: ["x"], missing_information: [], improved_description: refusals[0] } }), IMAGES, { locked: true })!;
+    expect(t.after.description).toBeNull();
+    expect(t.changes.map((c) => c.kind)).not.toContain("description");
+  });
+});
+
+describe("the model talking about itself is never a 'why'", () => {
+  it("first-person issues are dropped, real ones kept", () => {
+    const r = base();
+    r.title_analysis = {
+      ...r.title_analysis,
+      issues: [
+        "Aucun titre n'a été communiqué dans les informations fournies, donc je ne peux pas l'évaluer tel quel.",
+        "Le titre ne mentionne pas la vue mer, ton meilleur atout.",
+      ],
+    };
+    const t = buildTransformation(r, IMAGES, { locked: true })!;
+    const title = t.changes.find((c) => c.kind === "title")!;
+    expect(title.reasons).toEqual(["Le titre ne mentionne pas la vue mer, ton meilleur atout."]);
+    expect(title.moreLocked).toBe(false);
+  });
+});

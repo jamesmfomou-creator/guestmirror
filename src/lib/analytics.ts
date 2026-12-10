@@ -21,6 +21,20 @@ export const ANALYTICS_EVENTS = [
   "b2b_batch_finished",
   "b2b_header_add_clicked",
   "b2b_report_back_clicked",
+  // GuestMirror 3.0 transformation result (result_version transformation_v1,
+  // components/transformation/*). Purchase funnel events stay the usual ones
+  // (paywall_viewed, offers_viewed, checkout_started, payment_completed) with
+  // presentation "transformation_v1".
+  "transformation_viewed",
+  "transformation_side_toggled",
+  "transformation_layout_changed",
+  "transformation_change_opened",
+  "transformation_photo_opened",
+  "transformation_copy_clicked",
+  "transformation_diagnostic_opened",
+  "transformation_unlock_clicked",
+  "transformation_presentation_opened",
+  "result_time_spent",
   // Core funnel: landing -> payment.
   "landing_view",
   "cta_test_clicked",
@@ -266,6 +280,16 @@ declare global {
  * Never throws, never awaited by callers, never blocks the product: a
  * failed analytics call is silently dropped.
  */
+/**
+ * Result page version override (lib/resultExperience.ts): set by the
+ * transformation page before any of its events, so every event of that page
+ * carries result_version "transformation_v1" instead of RESULT_VERSION.
+ */
+let resultVersionOverride: string | null = null;
+export function setResultVersionOverride(version: string | null): void {
+  resultVersionOverride = version;
+}
+
 export function track(event: AnalyticsEvent, props?: Props) {
   if (typeof window === "undefined") return;
 
@@ -288,7 +312,7 @@ export function track(event: AnalyticsEvent, props?: Props) {
     // compared within one pricing version only.
     pricing_version: PRICING_VERSION,
     // Free result version: compare before/after periods, never mix them.
-    result_version: RESULT_VERSION,
+    result_version: resultVersionOverride ?? RESULT_VERSION,
     // Journey version (onboarding + loader + free result framing).
     journey_version: JOURNEY_VERSION,
     // 7,90 € offer card presentation (lib/resultVersion.ts).

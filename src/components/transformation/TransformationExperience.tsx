@@ -1,0 +1,426 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, ChevronRight, Columns2, Image as ImageIcon, Lock, Maximize2, PenLine, Rows3, Type, X } from "lucide-react";
+import { track } from "@/lib/analytics";
+import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
+import type { Transformation, TxChange, TxChangeKind, TxPhoto } from "@/lib/transformation";
+import { ListingPreview, changeNumber, type Side } from "./ListingPreview";
+import { ContentStudio } from "./ContentStudio";
+
+// GuestMirror 3.0 result (result_version transformation_v1). Order of the
+// page, owner's brief: 1. discover the optimised listing, 2. see the
+// differences, 3. understand why, 4. unlock, 5. apply. The diagnostic is
+// rendered after this block by the server page, as the reasons.
+// Receives only what lib/transformation.ts built for this viewer (locked:
+// the free boundary is applied there, not here).
+
+const KIND_ICON: Record<TxChangeKind, typeof ImageIcon> = { cover: ImageIcon, order: Rows3, title: Type, description: PenLine };
+const UNLOCK_TARGET = "tx-unlock";
+
+export function scrollToUnlock() {
+  const el = document.getElementById(UNLOCK_TARGET) ?? document.getElementById("verify-access");
+  if (!el) return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+}
+
+export function TransformationExperience({
+  tx,
+  analysisId,
+  pro = false,
+  canUnlock,
+}: {
+  tx: Transformation;
+  analysisId: string;
+  pro?: boolean;
+  /** A purchase is possible on this page (no Conciergerie credit, not unlocked). */
+  canUnlock: boolean;
+}) {
+  const [side, setSide] = useState<Side>("after");
+  const [split, setSplit] = useState(false);
+  const [active, setActive] = useState<TxChange | null>(null);
+  const [photo, setPhoto] = useState<{ p: TxPhoto; side: Side } | null>(null);
+  const [present, setPresent] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const reduce = useReducedMotion();
+
+  // The reveal (before -> after wipe on the cover) plays once per report and browser.
+  useEffect(() => {
+    // sessionStorage only exists in the browser: decided after hydration, on the next frame.
+    const key = `gm_tx_revealed_${analysisId}`;
+    let seen = false;
+    try {
+      seen = Boolean(sessionStorage.getItem(key));
+    } catch {}
+    if (seen) return;
+    const frame = requestAnimationFrame(() => {
+      setReveal(true);
+      try {
+        sessionStorage.setItem(key, "1");
+      } catch {}
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [analysisId]);
+
+  const ref = useInViewOnce<HTMLElement>(() => {
+    track("transformation_viewed", {
+      analysisId,
+      locked: tx.locked,
+      pro,
+      changes: tx.changes.map((c) => c.kind).join(","),
+      photos: tx.photosAnalysed,
+      has_before_description: tx.before.description !== null,
+      has_facts: Object.values(tx.facts).filter((v) => v !== null).length,
+    });
+  }, 0.2);
+
+  const choose = (next: Side, via: string) => {
+    if (next === side) return;
+    setSide(next);
+    track("transformation_side_toggled", { analysisId, to: next, via });
+  };
+  const openChange = useCallback(
+    (kind: TxChangeKind, via: string) => {
+      const c = tx.changes.find((x) => x.kind === kind) ?? null;
+      setActive(c);
+      if (c) track("transformation_change_opened", { analysisId, kind, via, locked: tx.locked });
+    },
+    [tx, analysisId]
+  );
+  const openPhoto = (p: TxPhoto, s: Side) => {
+    setPhoto({ p, side: s });
+    track("transformation_photo_opened", { analysisId, side: s, photo: p.n });
+  };
+  const unlock = (from: string) => {
+    track("transformation_unlock_clicked", { analysisId, from });
+    setActive(null);
+    scrollToUnlock();
+  };
+
+  // Keyboard: arrows switch sides, Esc closes sheets.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setActive(null);
+        setPhoto(null);
+        setPresent(false);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const toggle = (
+    <div role="tablist" aria-label="Choisir la version de l'annonce" className="relative inline-flex rounded-full border border-border bg-card p-1 shadow-sm">
+      {(["before", "after"] as const).map((s) => (
+        <button
+          key={s}
+          role="tab"
+          aria-selected={side === s}
+          onClick={() => choose(s, "toggle")}
+          className={`relative z-10 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors sm:px-5 ${side === s ? "text-white" : "text-muted hover:text-foreground"}`}
+        >
+          {side === s && (
+            <motion.span
+              layoutId="tx-toggle"
+              className={`absolute inset-0 -z-10 rounded-full ${s === "after" ? "bg-accent" : "bg-foreground"}`}
+              transition={{ type: "spring", stiffness: 500, damping: 40 }}
+            />
+          )}
+          <span className="sm:hidden">{s === "before" ? "Actuelle" : "Optimisée"}</span>
+          <span className="hidden sm:inline">{s === "before" ? "Mon annonce actuelle" : "Mon annonce optimisée"}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  const preview = (s: Side, compact = false) => (
+    <ListingPreview
+      tx={tx}
+      side={s}
+      reveal={reveal && s === "after" && !compact}
+      compact={compact}
+      onChange={(k) => openChange(k, "marker")}
+      onPhoto={openPhoto}
+      onUnlock={canUnlock ? () => unlock("preview") : undefined}
+    />
+  );
+
+  return (
+    <section ref={ref} className="mx-auto max-w-5xl" aria-labelledby="tx-heading" data-transformation>
+      {/* ---------------- Reveal heading ---------------- */}
+      <motion.div
+        initial={reduce ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        className="text-center"
+      >
+        <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-accent-hover">{pro ? "Annonce optimisée par GuestMirror" : "Ton annonce, transformée"}</p>
+        <h1 id="tx-heading" className="mx-auto mt-3 max-w-2xl font-display text-[32px] font-semibold leading-[1.08] tracking-tight text-foreground sm:text-[46px]">
+          {pro ? "La meilleure version de cette annonce est prête." : "La meilleure version de ton annonce est prête."}
+        </h1>
+        <p className="mx-auto mt-4 max-w-xl text-[16px] leading-relaxed text-muted">
+          {tx.changes.length} {tx.changes.length > 1 ? "améliorations concrètes, faites" : "amélioration concrète, faite"} avec {pro ? "les" : "tes"} propres photos et {pro ? "le" : "ton"} propre
+          logement. Bascule pour comparer.
+        </p>
+      </motion.div>
+
+      {/* ---------------- Controls ---------------- */}
+      <div className="sticky top-3 z-30 mt-8 flex items-center justify-center gap-2">
+        {!split && toggle}
+        <button
+          type="button"
+          onClick={() => {
+            setSplit((v) => !v);
+            track("transformation_layout_changed", { analysisId, layout: split ? "single" : "split" });
+          }}
+          className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2.5 text-[13.5px] font-semibold text-foreground shadow-sm hover:border-foreground/30 lg:inline-flex"
+          aria-pressed={split}
+        >
+          <Columns2 size={15} /> {split ? "Vue unique" : "Côte à côte"}
+        </button>
+        {pro && (
+          <button
+            type="button"
+            onClick={() => {
+              setPresent(true);
+              track("transformation_presentation_opened", { analysisId });
+            }}
+            className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2.5 text-[13.5px] font-semibold text-foreground shadow-sm hover:border-foreground/30 sm:inline-flex"
+          >
+            <Maximize2 size={15} /> Mode présentation
+          </button>
+        )}
+      </div>
+
+      {/* ---------------- The listing ---------------- */}
+      <div className="mt-6">
+        {split ? (
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <p className="mb-3 text-center text-[13px] font-semibold uppercase tracking-[0.1em] text-muted">Mon annonce actuelle</p>
+              {preview("before", true)}
+            </div>
+            <div>
+              <p className="mb-3 text-center text-[13px] font-semibold uppercase tracking-[0.1em] text-accent-hover">Mon annonce optimisée</p>
+              {preview("after", true)}
+            </div>
+          </div>
+        ) : (
+          <div
+            onTouchStart={(e) => ((e.currentTarget as HTMLElement).dataset.x = String(e.touches[0]?.clientX ?? ""))}
+            onTouchEnd={(e) => {
+              const start = Number((e.currentTarget as HTMLElement).dataset.x);
+              const end = e.changedTouches[0]?.clientX;
+              // Swipe on the text part only (the photo strip scrolls itself).
+              if (!Number.isFinite(start) || end == null || Math.abs(end - start) < 70) return;
+              if ((e.target as HTMLElement).closest(".snap-x")) return;
+              choose(end < start ? "after" : "before", "swipe");
+            }}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={side}
+                initial={reduce ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduce ? undefined : { opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+              >
+                {preview(side)}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        )}
+      </div>
+
+      {/* ---------------- What changed ---------------- */}
+      <div className="mx-auto mt-12 max-w-3xl">
+        <h2 className="font-display text-[22px] font-semibold tracking-tight text-foreground sm:text-[26px]">Ce que GuestMirror a changé</h2>
+        <ol className="mt-5 divide-y divide-border overflow-hidden rounded-[22px] border border-border bg-card">
+          {tx.changes.map((c) => {
+            const Icon = KIND_ICON[c.kind];
+            const n = changeNumber(tx, c.kind);
+            return (
+              <li key={c.kind}>
+                <button
+                  type="button"
+                  onClick={() => openChange(c.kind, "list")}
+                  className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-background sm:px-6"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[13px] font-bold text-white">{n}</span>
+                  <Icon size={18} className="hidden shrink-0 text-muted sm:block" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15.5px] font-semibold text-foreground">{c.label}</span>
+                    <span className="mt-0.5 block text-[14px] leading-snug text-muted">{c.summary}</span>
+                  </span>
+                  <span className="hidden shrink-0 text-[13px] font-semibold text-accent-hover sm:inline">Pourquoi ?</span>
+                  <ChevronRight size={18} className="shrink-0 text-muted-2" />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      {/* ---------------- Ready-to-publish content ---------------- */}
+      <ContentStudio tx={tx} analysisId={analysisId} pro={pro} onUnlock={canUnlock ? () => unlock("studio") : undefined} />
+
+      {/* ---------------- Change sheet ---------------- */}
+      <AnimatePresence>
+        {active && (
+          <Sheet onClose={() => setActive(null)} label={active.label}>
+            <ChangeDetail tx={tx} change={active} canUnlock={canUnlock} onUnlock={() => unlock("change_sheet")} />
+          </Sheet>
+        )}
+        {photo && (
+          <Sheet onClose={() => setPhoto(null)} label={`Photo ${photo.p.n}`} wide>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo.p.url} alt={`Ta photo ${photo.p.n}`} className="max-h-[70vh] w-full rounded-2xl object-contain" />
+            <div className="mt-4 flex flex-wrap items-center gap-3 text-[14px]">
+              <span className="font-semibold text-foreground">Ta photo {photo.p.n}</span>
+              {photo.p.galleryPosition && <span className="text-muted">aujourd&apos;hui en position {photo.p.galleryPosition} de ta galerie</span>}
+              {photo.p.score !== null && (
+                <span className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${photo.p.weak ? "bg-score-low/10 text-score-low" : "bg-score-high/10 text-score-high"}`}>
+                  {photo.p.score}/100
+                </span>
+              )}
+            </div>
+            {photo.p.note && <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{photo.p.note}</p>}
+          </Sheet>
+        )}
+      </AnimatePresence>
+
+      {/* ---------------- Presentation mode (Pro) ---------------- */}
+      {present && (
+        <div className="fixed inset-0 z-[60] overflow-y-auto bg-background px-4 py-6 sm:px-10" role="dialog" aria-modal="true" aria-label="Mode présentation">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+            <p className="font-display text-[18px] font-semibold text-foreground">Avant / après</p>
+            {toggle}
+            <button type="button" onClick={() => setPresent(false)} className="rounded-full border border-border bg-card p-2.5" aria-label="Quitter le mode présentation">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="mx-auto mt-6 max-w-6xl">
+            <div className="hidden grid-cols-2 gap-6 lg:grid">
+              {preview("before", true)}
+              {preview("after", true)}
+            </div>
+            <div className="lg:hidden">{preview(side)}</div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Sheet({ children, onClose, label, wide = false }: { children: React.ReactNode; onClose: () => void; label: string; wide?: boolean }) {
+  const reduce = useReducedMotion();
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panel.current?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  return (
+    <motion.div
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-foreground/40 backdrop-blur-[2px] sm:items-center sm:p-6"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onClick={onClose}
+    >
+      <motion.div
+        ref={panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        onClick={(e) => e.stopPropagation()}
+        initial={reduce ? false : { y: 40, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={reduce ? undefined : { y: 40, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 420, damping: 38 }}
+        className={`relative max-h-[90vh] w-full overflow-y-auto rounded-t-[26px] bg-card p-6 shadow-2xl outline-none sm:rounded-[26px] sm:p-8 ${wide ? "sm:max-w-3xl" : "sm:max-w-xl"}`}
+      >
+        <button type="button" onClick={onClose} className="absolute top-4 right-4 rounded-full p-2 text-muted hover:bg-background" aria-label="Fermer">
+          <X size={18} />
+        </button>
+        {children}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function ChangeDetail({ tx, change, canUnlock, onUnlock }: { tx: Transformation; change: TxChange; canUnlock: boolean; onUnlock: () => void }) {
+  const n = changeNumber(tx, change.kind);
+  return (
+    <div>
+      <p className="text-[12.5px] font-semibold uppercase tracking-[0.12em] text-accent-hover">Modification {n}</p>
+      <h3 className="mt-1 pr-8 font-display text-[24px] font-semibold tracking-tight text-foreground">{change.label}</h3>
+
+      {/* Before / after of this element, side by side. */}
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        {(["before", "after"] as const).map((s) => {
+          const d = s === "after" ? tx.after : tx.before;
+          return (
+            <div key={s} className={`rounded-2xl border p-3 ${s === "after" ? "border-accent/40 bg-accent-soft/40" : "border-border bg-background"}`}>
+              <p className={`text-[11.5px] font-bold uppercase tracking-[0.1em] ${s === "after" ? "text-accent-hover" : "text-muted-2"}`}>{s === "after" ? "Après" : "Avant"}</p>
+              {change.kind === "cover" && d.cover && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={d.cover.url} alt={`${s === "after" ? "Nouvelle" : "Ancienne"} couverture`} className="mt-2 aspect-[4/3] w-full rounded-xl object-cover" />
+              )}
+              {change.kind === "title" && <p className="mt-2 text-[15px] font-semibold leading-snug text-foreground">{d.title ?? "—"}</p>}
+              {change.kind === "description" && (
+                <p className="mt-2 line-clamp-6 text-[13.5px] leading-relaxed text-foreground/85">{d.description ?? "Non conservée pour cette analyse."}</p>
+              )}
+              {change.kind === "order" && (
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {d.gallery.slice(0, 6).map((p, i) => (
+                    <div key={p.n} className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.url}
+                        alt=""
+                        className={`aspect-square w-full rounded-lg object-cover ${s === "after" && tx.after.orderLocked && i > 0 ? "blur-sm" : ""}`}
+                      />
+                      <span className="absolute top-1 left-1 rounded-full bg-black/60 px-1.5 text-[10.5px] font-semibold text-white">{i + 1}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-5 text-[15px] leading-relaxed text-foreground">{change.summary}</p>
+      {change.reasons.length > 0 && (
+        <div className="mt-4">
+          <p className="text-[13px] font-semibold text-muted">Pourquoi, d&apos;après l&apos;analyse de ton annonce</p>
+          <ul className="mt-2 space-y-2">
+            {change.reasons.map((r) => (
+              <li key={r} className="flex gap-2.5 text-[14.5px] leading-relaxed text-foreground/90">
+                <ArrowRight size={15} className="mt-1 shrink-0 text-accent" />
+                {r}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {change.moreLocked && canUnlock && (
+        <button
+          type="button"
+          onClick={onUnlock}
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 py-3.5 text-[15px] font-semibold text-white hover:bg-foreground/90"
+        >
+          <Lock size={15} /> Débloquer toutes les explications
+        </button>
+      )}
+    </div>
+  );
+}

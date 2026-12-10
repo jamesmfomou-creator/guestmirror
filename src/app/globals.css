@@ -198,6 +198,25 @@ body {
   }
 }
 
+/* Transformation page (components/transformation/ListingPreview.tsx): the old cover
+   slides away from the new one, once per report and browser session. */
+@keyframes gm-cover-wipe {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+.gm-cover-wipe {
+  animation: gm-cover-wipe 1s cubic-bezier(0.65, 0, 0.35, 1) 0.45s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gm-cover-wipe {
+    display: none;
+  }
+}
+
 /* Black Friday banner ticker (components/promo/BlackFridayBanner.tsx):
    four identical segments, the track slides by half its width for a seamless loop. */
 @keyframes gm-ticker {

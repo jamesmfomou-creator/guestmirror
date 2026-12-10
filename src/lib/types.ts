@@ -85,6 +85,10 @@ export interface AnalysisResult {
   // (link submissions, set server side in api/analyze, never by the model;
   // lib/listingMakeover.ts descriptionExcerpt). Absent on older reports.
   listing_description_excerpt?: string | null;
+  // Public facts read on the listing page (link submissions, set server side
+  // in api/analyze -- never by the model): room counts and average rating
+  // from Airbnb's og:title line. Absent on older reports and screenshots.
+  listing_facts?: { bedrooms: number | null; beds: number | null; baths: number | null; rating: string | null } | null;
   // Which photos the AI actually saw (lib/photoCoverage.ts), set server side
   // in api/analyze -- never produced by the model. Absent on older reports.
   photo_coverage?: import("@/lib/photoCoverage").PhotoCoverage | null;

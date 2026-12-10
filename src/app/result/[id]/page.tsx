@@ -53,6 +53,12 @@ import { ListingMakeover } from "@/components/result/ListingMakeover";
 import { ProReportHeader } from "@/components/result/ProReportHeader";
 import { reportPlatform } from "@/lib/platformCriteria";
 import { getProperty } from "@/lib/b2b/store";
+import { resultExperience } from "@/lib/resultExperience";
+import { buildTransformation, transformationUnlockLines } from "@/lib/transformation";
+import { TransformationExperience } from "@/components/transformation/TransformationExperience";
+import { TransformationPaywall } from "@/components/transformation/TransformationPaywall";
+import { DiagnosticDetails } from "@/components/transformation/DiagnosticDetails";
+import { ResultTimeSpent, TransformationVersionMark } from "@/components/transformation/TransformationTracking";
 
 export const metadata: Metadata = {
   title: `Ton ${BRAND_NAME}`,
@@ -73,6 +79,7 @@ export default async function ResultPage({
     offer?: string;
     addon?: string;
     from?: string;
+    xp?: string;
   }>;
 }) {
   const { id } = await params;
@@ -172,6 +179,21 @@ export default async function ResultPage({
   const listingTitle = displayListingTitle(analysis.result);
   const goalMode = personal?.mode ?? null;
 
+  // GuestMirror 3.0 transformation result (lib/resultExperience.ts): OFF unless
+  // RESULT_EXPERIENCE=transformation_v1 (or a QA override on TEST). Built from
+  // the stored report and photos only (no AI call); for a locked report the
+  // free boundary is applied in buildTransformation. null: the classic page.
+  const tx =
+    resultExperience(sp.xp) === "transformation_v1" && !incomplete
+      ? buildTransformation(analysis.result, images, {
+          locked: !unlocked,
+          city: analysis.city,
+          propertyType: analysis.property_type,
+          guestCapacity: analysis.guest_capacity,
+        })
+      : null;
+  const txLines = tx && !unlocked ? transformationUnlockLines(tx, analysis.result.weaknesses?.length ?? 0) : [];
+
   return (
     <div className="px-5 pb-24 pt-12 sm:pt-16">
       {/* B2B: opened from "Mes logements" (?from=logements, set by the
@@ -260,7 +282,7 @@ export default async function ResultPage({
           sources={analysis.result.information_sources ?? null}
           checks={analysis.result.pro_checks ?? null}
         />
-      ) : (
+      ) : tx ? null : (
       <ListingContext
         photoUrl={images.find(Boolean) ?? null}
         title={listingTitle}
@@ -272,16 +294,20 @@ export default async function ResultPage({
       )}
       {/* No goal given during the onboarding: ask once, discreetly, to the
           browser allowed to change this analysis. Never on the content link. */}
-      {!pro && !personal && !incomplete && !isDirectLinkReport(analysis.email) && (
+      {!tx && !pro && !personal && !incomplete && !isDirectLinkReport(analysis.email) && (
         <GoalPrompt analysisId={id} serverAllowed={access.verified} />
       )}
 
+      {tx && <TransformationVersionMark />}
+      {tx && <ResultTimeSpent analysisId={id} locked={!unlocked} />}
+      {!tx && (
       <ScoreHeader
         result={analysis.result}
         locked={!unlocked}
         hideBreakdown={incomplete}
         attentionCount={freeReveal?.weaknessCount}
       />
+      )}
 
       {incomplete && (
         <IncompleteResultNotice
@@ -321,11 +347,29 @@ export default async function ResultPage({
         />
       )}
 
+      {/* GuestMirror 3.0: the transformed listing first, then (locked) the
+          unlock, then the diagnostic as the reasons. */}
+      {tx && (
+        <div className="mt-2">
+          <TransformationExperience tx={tx} analysisId={id} pro={pro} canUnlock={!unlocked && !creditUsable} />
+          {!unlocked && !creditUsable && (
+            <TransformationPaywall analysisId={id} lines={txLines} canceled={sp.canceled === "1"} inputMethod={resultInputMethod} />
+          )}
+          {!unlocked && freeReveal && (
+            <DiagnosticDetails analysisId={id} score={analysis.overall_score}>
+              <ScoreHeader result={analysis.result} locked hideBreakdown={false} attentionCount={freeReveal.weaknessCount} />
+              <FreeInsight reveal={freeReveal} analysisId={id} />
+              <p className="mx-auto mt-10 max-w-xl text-center text-xs leading-relaxed text-muted-2">{analysis.result.disclaimer}</p>
+            </DiagnosticDetails>
+          )}
+        </div>
+      )}
+
       {/* Free result (reveal_v1): one real weakness revealed without its
           correction, what the paid report really contains, then the
           existing offers. Everything here comes from buildFreeReveal(): plain
           strings and counts, never the report itself. */}
-      {!unlocked && !incomplete && freeReveal && (
+      {!tx && !unlocked && !incomplete && freeReveal && (
         <>
           <FreeInsight reveal={freeReveal} analysisId={id} />
           {makeover ? (
@@ -382,6 +426,7 @@ export default async function ResultPage({
       {unlocked && !incomplete && (
         <>
           {previous && <BeforeAfter previous={previous.result} current={analysis.result} />}
+          <MaybeDiagnostic tx={tx !== null} analysisId={id} score={analysis.overall_score} header={<ScoreHeader result={analysis.result} locked={false} hideBreakdown={false} />}>
           <FullPriorities result={report} matches={personal?.priorityMatches} />
           {goalMode === "rescan" && <RescanCTA analysisId={id} />}
           {(goalMode === "topic" && personal?.goal === "improve_appeal"
@@ -411,6 +456,7 @@ export default async function ResultPage({
             }
           })}
           <ActionPlan result={report} matches={personal?.actionMatches} />
+          </MaybeDiagnostic>
           {pro ? (
             <div className="mx-auto mt-12 max-w-3xl rounded-[var(--radius-lg)] border border-border bg-card p-5 text-center" data-pro-update>
               <p className="text-[15px] font-semibold text-foreground">Tu as modifié l&apos;annonce sur {reportPlatform(analysis.result.listing_platform).label} ?</p>
@@ -503,5 +549,16 @@ export default async function ResultPage({
         </p>
       )}
     </div>
+  );
+}
+
+/** Transformation page: the classic report folded under "Pourquoi ces changements". Classic page: as is. */
+function MaybeDiagnostic({ tx, analysisId, score, header, children }: { tx: boolean; analysisId: string; score: number; header: React.ReactNode; children: React.ReactNode }) {
+  if (!tx) return <>{children}</>;
+  return (
+    <DiagnosticDetails analysisId={analysisId} score={score}>
+      {header}
+      {children}
+    </DiagnosticDetails>
   );
 }
