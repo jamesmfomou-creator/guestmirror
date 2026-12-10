@@ -263,3 +263,80 @@ Mise en page :
   - Variante moins chère : photos 6 à 10 réduites à 1024 px, environ +0,025 $.
 - **Contrainte** : le HTML public d'Airbnb n'expose qu'environ 8 photos. Au-delà, il faut une autre source (captures de l'hôte, ou extraction plus profonde).
 - **Recommandation** : 8 photos, à tester après le 14/12. Il faudra mesurer l'abandon pendant le chargement, qui s'allonge.
+
+## Iteration 3 (2026-12-10, staging only)
+
+### Photo studio v3: adaptive, non-generative
+
+The studio still adds, removes and invents nothing. Every output pixel comes from the same place in the input.
+
+| Correction | How | Guard |
+|---|---|---|
+| Colour cast | Measured on near-grey surfaces (walls, ceilings, linen), not on the whole frame | ±12 % per channel; a touch of warmth kept; weak on crafted or night photos |
+| Dark interiors | Global exposure toward a median of 138, plus local tone mapping: dark areas are lifted more than bright ones (smooth luminance base) | Halo limit (base within ±0.25 of the pixel); night photos lifted at most 0.25 stop |
+| Highlights | Held back only where they burn (pixels ≥ 250: windows, lamps) | White walls stay white; lifted tones roll off instead of clipping |
+| Local contrast | "Clarity" on mid-tones only, then a global S-curve so a lifted room does not look flat | Detail bounded to ±0.08 |
+| Colours | Vibrance: dull colours gain more than vivid ones | Saturation ×1.04 at most |
+| Perspective | Weighted line fit of near-vertical edges against their position: a common lean is rotated, converging verticals (camera pointed up or down) are straightened with a magnification-only warp, correcting 75 % of the lean | Only when ≥ 40 % of the edges agree, the lean is 1–6° and there are lines in the outer thirds; never on crafted photos |
+| Detail | Light sharpening of the luminance; download as JPEG q92 with 4:4:4 chroma | — |
+
+**Verified notes.** Every note shown to the host is checked against the output pixels before it is shown:
+- "Photo éclaircie": the median rose by at least 8 levels.
+- "Zones sombres débouchées": the 10th percentile rose by at least 6.
+- "Fenêtres et lampes moins brûlées": the clipped share fell by at least 30 %.
+- "Dominante de couleur corrigée": the grey-surface cast fell by at least 30 %.
+- "Contraste local renforcé": local detail rose by at least 8 %.
+- Geometry notes appear only if the geometry was actually applied.
+
+A photo with nothing verified is shown as "Déjà bien exposée : laissée telle quelle", with no fake before/after.
+
+**Impact score (0–100).** Built from the measured changes: brightness, shadows, cast removed, highlights recovered, local contrast and geometry. The photo with the highest score leads the studio ("La retouche la plus visible"), and its slider sweeps by itself when it scrolls into view.
+
+**Results on the 27 real photos.**
+- Typical impact is 10 to 56.
+- Strongest gains:
+  - Toulouse bathroom: dark, yellow cast;
+  - Primelin bedrooms;
+  - dark kitchens.
+- Crafted and professional photos get a light touch.
+- No keystone triggered on these 27 photos: the detector is conservative. It is validated on synthetic converging lines, both directions and the straight case.
+- Comparison sheets (original | v2 | v3) are in the Desktop captures folder.
+
+### Reveal: 8 to 10 s, step by step
+
+| Step | Duration |
+|---|---|
+| Current listing | ≥ 1.6 s; waits up to 5 s for the retouched files |
+| Photos retouched (light sweep per tile) | 2.3 s |
+| New order and new cover | 1.7 s |
+| Title struck out and rewritten | 2.3 s |
+| Optimised listing; the cover slider sweeps before/after | 2.6 s |
+
+- The state pill captions each step, and a step bar shows progress.
+- Steps without content are skipped: no studio, no cover or order change, title kept.
+- Controls:
+  - "Passer" skips;
+  - "Rejouer" replays;
+  - "Désactiver l'animation automatique" is remembered on the device;
+  - reduced motion gives a static page.
+- The server renders the current listing first, so the end state never flashes.
+- Retouched files are preloaded from the HTML: covers at 960 px, tiles at 640 px. If they are not there after 5 s, the retouch step is skipped rather than played over missing images.
+- Verified on staging on desktop and mobile (free, paid and Pro): all 5 steps played.
+
+### Costs, times, storage, files (measured on guestmirror-staging)
+
+- **Server time per photo:** 0.4–0.9 s on Vercel; 0.1–0.25 s locally.
+- **Round trip:** 1.2–2 s warm, 2–3.5 s for the full-size file.
+- **Extra AI cost:** 0. There is no extra AI call, and the analysis itself is not slower: retouching happens when the page is opened.
+- **Compute:** at most about 15 s of active CPU per report, if every size is computed on separate instances. At Vercel Pro rates ($0.128/h CPU, $0.0106/GB-h memory) that is under $0.001 per report. Bandwidth is about 2 MB per full view.
+  - **Hobby plan:** the 4 CPU-hours/month allowance would cover roughly 1,000 report views.
+- **Storage:** 0. Nothing is written.
+- **Downloaded file:** the stored photo's own size (stored copies are ≤ 1280 px, q75; 1200 px wide for Airbnb imports), as JPEG q92 4:4:4, 180–300 KB.
+  - **Resolution limit:** the file cannot exceed the stored copy, because the Airbnb originals are not kept. True HD (≥ 2000 px) would need the source URLs stored, which means a migration. That is a decision for after 14/12.
+- **Margins:** under 0.01 % of 7,90 €. Negligible for 89 € and 34,90 €/month (20 analyses: about 0,02 €).
+- **Protection:**
+  - free report: `size=full` and `download=1` return 403;
+  - paid report: 200;
+  - Pro report without a session: 404, with the owner's session: 200.
+  - **Known limit:** the free preview (960 px) can still be saved from the browser. That is the usual trade-off for a visible before/after.
+- **Pro space:** the TEST QA account has a TEST-only Pro grant (`access_grants`, `cs_test_qa_manual_transformation_v1`, ends 31/12). The /espace/logements page shows 6 properties and 20 analyses; downloads work in Pro reports.
