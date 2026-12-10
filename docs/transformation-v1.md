@@ -340,3 +340,42 @@ A photo with nothing verified is shown as "Déjà bien exposée : laissée telle
   - Pro report without a session: 404, with the owner's session: 200.
   - **Known limit:** the free preview (960 px) can still be saved from the browser. That is the usual trade-off for a visible before/after.
 - **Pro space:** the TEST QA account has a TEST-only Pro grant (`access_grants`, `cs_test_qa_manual_transformation_v1`, ends 31/12). The /espace/logements page shows 6 properties and 20 analyses; downloads work in Pro reports.
+
+## Finishing pass (2026-12-10, staging only)
+
+No new major feature. Commits after 424a0b9: studio naturalness fix, 8de0742 (cover / markers / descriptions / claims), b64250e (ZIP). All deployed to guestmirror-staging (TEST).
+
+### Natural retouching
+- Gamut protection: chroma is reduced so that no channel clips. Before this, up to 18 % of a channel could clip on saturated photos.
+- Highlight shoulder computed from the original luminance, with the white point at the 99.9th percentile: no overexposure. Blown areas stay white instead of turning grey.
+- Clarity:
+  - applied at object scale with a dead zone, so noise is not amplified;
+  - sharpening only on soft photos (detail < 3).
+- Fixed: sharp returned single-channel buffers as 3 channels, which produced horizontal stripes. The fix is `extractChannel(0)`, covered by a regression test.
+
+### Cover change vs retouch
+- The slider only ever shows the *same* photo: Originale → Retouchée.
+- A new cover is labelled "Nouvelle couverture · ta photo N (avant : photo M)". It is never shown as a before/after.
+- Numbered markers match the list of changes on all six reports, on desktop and mobile. The marker is visible on mobile.
+
+### Descriptions and invented facts
+- `formatListingDescription` turns the text into plain paragraphs, sections and "• " bullets. Words are never changed, and the result is ready to paste into Airbnb.
+- `unsupportedClaims` checks the text against the current title and description, the facts and the photo analysis:
+  - proposed titles with an unbacked claim are dropped (Toulouse "SDB privative" / "calme", Lille "centre");
+  - unbacked claims in the description are flagged "À vérifier avant de publier".
+  - **Limit:** the evidence is the stored description *excerpt*, so a fact that only appears later in a long description can be flagged.
+
+### ZIP download
+- `GET /api/photo-studio/[id]/zip`. It returns:
+  - 404 if the flag is off or the viewer is not allowed;
+  - 403 if the report is not unlocked.
+- Contents: every retouched photo in the recommended order (`01-couverture-photo-N.jpg`, …) plus `LISEZ-MOI.txt`.
+- Processing: no storage, concurrency 3, STORE zip with no dependency.
+- Measured on staging: paid report 950 KB (5 photos), Pro report 1.18 MB. Local build: about 2.5 s.
+
+### Final validation on staging (pw/stg4.mjs, desktop + mobile)
+- Free, paid and Pro: 5 reveal steps, best-photo hero shown.
+- Free: HD/download locked, ZIP 403, no ZIP button.
+- Paid / Pro: 2–5 downloads, ZIP 200.
+- Pro without a session: report and ZIP 404.
+- No "Non fourni" text, no page errors. PROBLEMS: none.
