@@ -49,6 +49,9 @@ const CLAIMS: Claim[] = [
   { label: "plage", says: /plages?\b/i, backedBy: /plage/i },
   { label: "petit-déjeuner", says: /petit[- ]d[ée]jeuner (inclus|offert|compris)/i, backedBy: /petit[- ]d[ée]jeuner (inclus|offert|compris)/i },
   { label: "rénové", says: /r[ée]nov[ée]|refait à neuf|\bneuf\b|neuve/i, backedBy: /r[ée]nov|refait|neuf|neuve/i },
+  // An audience the listing never mentions ("idéal pour les familles avec enfants"): stairs, a balcony or a
+  // single double bed can make it untrue. "En famille" alone stays (a way of travelling, not a promise).
+  { label: "adapté aux enfants", says: /\benfants?\b|\bb[ée]b[ée]s?\b/i, backedBy: /enfant|b[ée]b[ée]|lit parapluie|lit (pour )?b[ée]b[ée]|chaise haute/i },
   { label: "animaux acceptés", says: /animaux (accept|bienvenus|admis)/i, backedBy: /animaux/i },
 ];
 
