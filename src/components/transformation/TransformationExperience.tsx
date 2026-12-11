@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { preload as preloadResource } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Check, ChevronRight, Columns2, FastForward, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
@@ -131,6 +131,12 @@ export function TransformationExperience({
     const urls = [...covers.map((p) => retouchedUrl(p, false)), ...tiles.map((p) => retouchedUrl(p, true))];
     return [...new Set(urls)];
   }, [tx, retouchedUrl]);
+  // Locked report: the protected gallery's degraded tiles (same selection as ListingPreview), fetched up front.
+  const blurUrl = useCallback((p: TxPhoto) => `/api/tx-preview/${analysisId}/${p.n}`, [analysisId]);
+  const blurImages = useMemo(
+    () => (tx.after.orderLocked ? tx.before.gallery.filter((p) => p.n !== tx.after.cover?.n).slice(0, 4).map(blurUrl) : []),
+    [tx, blurUrl]
+  );
   const play = useCallback(async () => {
     const me = ++token.current;
     setSide("after");
@@ -148,7 +154,7 @@ export function TransformationExperience({
     // least 1.6 s, at most 5 s (a cold server), and the retouch step is skipped if they are still not there.
     // The host's own photos (the current listing, then the new cover) are decoded before anything moves.
     const originals = [...new Set([...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)].map((p) => p.url))];
-    const originalsReady = preload(originals, 4000);
+    const originalsReady = preload([...originals, ...blurImages], 4000);
     // In parallel, not after the showcase answer: the listing's retouched files do not depend on it.
     const ready = studio ? preload(revealImages(), 3500) : Promise.resolve(false);
     const [loaded] = await Promise.all([ready, originalsReady, wait(1000)]);
@@ -175,7 +181,7 @@ export function TransformationExperience({
     }
     setPhase("done");
     track("transformation_reveal_completed", { analysisId, locked: tx.locked });
-  }, [studio, revealImages, hasCoverOrOrder, hasTitle, hasDescription, analysisId, tx]);
+  }, [studio, revealImages, blurImages, hasCoverOrOrder, hasTitle, hasDescription, analysisId, tx]);
   // The visitor acted before the reveal started (Passer, a side chosen): it must not start after that.
   const tookOver = useRef(false);
   const skip = () => {
@@ -245,6 +251,7 @@ export function TransformationExperience({
   // interactive: on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them. (Full-size
   // previews wait for the showcase answer on a locked report.)
   if (studio) for (const u of revealImages()) preloadResource(u, { as: "image", fetchPriority: "high" });
+  for (const u of blurImages) preloadResource(u, { as: "image" });
 
   // Locked report: the header's main button leads to THIS report's paywall ("Récupérer mon annonce").
   useEffect(() => {
@@ -369,7 +376,7 @@ export function TransformationExperience({
       onUnlock={canUnlock ? (from) => unlock(from) : undefined}
       onSliderUsed={() => track("photo_studio_slider_used", { analysisId, photo: tx.after.cover?.n ?? null, from: "cover" })}
       comparable={comparable}
-      blurUrl={(p) => `/api/tx-preview/${analysisId}/${p.n}`}
+      blurUrl={blurUrl}
     />
   );
 
