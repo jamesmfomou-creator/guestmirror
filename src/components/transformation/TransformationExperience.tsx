@@ -119,8 +119,9 @@ export function TransformationExperience({
   // The retouched file of a photo: full screen size only where allowed, otherwise the small tile.
   const retouchedUrl = useCallback(
     (p: TxPhoto, small?: boolean, show: number | null | undefined = showcase) =>
-      studioUrl(analysisId, p, { small: small || (tx.locked && p.n !== show) }),
-    [analysisId, tx.locked, showcase]
+      // Locked: every photo but the showcase only as a 400 px thumbnail (what the API serves before payment).
+      tx.locked && p.n !== show && p.n !== tx.after.cover?.n ? studioUrl(analysisId, p, { thumb: true }) : studioUrl(analysisId, p, { small }),
+    [analysisId, tx.locked, tx.after.cover?.n, showcase]
   );
   // What the retouch step shows: both covers (current, then new), the other tiles small.
   const revealImages = useCallback(
@@ -153,26 +154,26 @@ export function TransformationExperience({
     const ready = studio
       ? Promise.race([loadShowcase(), wait(2500).then(() => undefined)]).then((show) => preload(revealImages(show), 4000))
       : Promise.resolve(false);
-    const [loaded] = await Promise.all([ready, originalsReady, wait(1400)]);
+    const [loaded] = await Promise.all([ready, originalsReady, wait(1000)]);
     if (!alive()) return;
     if (loaded) {
       setPhase("retouch");
-      await wait(2100);
+      await wait(1800);
       if (!alive()) return;
     }
     if (hasCoverOrOrder) {
       setPhase("photos");
-      await wait(1700);
+      await wait(1500);
       if (!alive()) return;
     }
     if (hasTitle) {
       setPhase("title");
-      await wait(2100);
+      await wait(1700);
       if (!alive()) return;
     }
     if (hasDescription) {
       setPhase("description");
-      await wait(1900);
+      await wait(1500);
       if (!alive()) return;
     }
     setPhase("done");
@@ -246,7 +247,9 @@ export function TransformationExperience({
   // Small retouched tiles requested from the HTML itself (<link rel="preload">), before the page is even
   // interactive: on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them. (Full-size
   // previews wait for the showcase answer on a locked report.)
-  if (studio) for (const p of [...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)]) preloadResource(studioUrl(analysisId, p, { small: true }), { as: "image", fetchPriority: "high" });
+  if (studio)
+    for (const p of [...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)])
+      preloadResource(studioUrl(analysisId, p, tx.locked ? { thumb: true } : { small: true }), { as: "image", fetchPriority: "high" });
 
   // Locked report: the header's main button leads to THIS report's paywall ("Récupérer mon annonce").
   useEffect(() => {
@@ -289,6 +292,7 @@ export function TransformationExperience({
     track("transformation_side_toggled", { analysisId, to: next, via });
   };
   const listingRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const replay = () => {
     // Played where it can be seen: the card is brought back on screen only if it is not already there.
     const el = listingRef.current;
@@ -367,9 +371,10 @@ export function TransformationExperience({
       compact={compact}
       onChange={(k) => openChange(k, "marker")}
       onPhoto={openPhoto}
-      onUnlock={canUnlock ? () => unlock("preview") : undefined}
+      onUnlock={canUnlock ? (from) => unlock(from) : undefined}
       onSliderUsed={() => track("photo_studio_slider_used", { analysisId, photo: tx.after.cover?.n ?? null, from: "cover" })}
       comparable={comparable}
+      blurUrl={(p) => `/api/tx-preview/${analysisId}/${p.n}`}
     />
   );
 
@@ -534,7 +539,13 @@ export function TransformationExperience({
         </button>
       </p>
 
-      {unlockStrip && <TransformationUnlockStrip analysisId={analysisId} summary={unlockStrip.summary} inputMethod={unlockStrip.inputMethod} />}
+      {unlockStrip && (
+        // Comes forward once the transformation is shown (dimmed while it plays, never hidden: it stays usable).
+        <motion.div ref={stripRef} initial={false} animate={playing ? { opacity: 0.4, y: 6 } : { opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : 0.5, ease: "easeOut" }}>
+          <TransformationUnlockStrip analysisId={analysisId} summary={unlockStrip.summary} inputMethod={unlockStrip.inputMethod} />
+        </motion.div>
+      )}
+      {unlockStrip && unlockPrice && !playing && <StickyUnlock stripRef={stripRef} price={unlockPrice} onClick={() => unlock("sticky_mobile")} />}
 
       {/* ---------------- Photo studio (prototype) ---------------- */}
       {studio && <PhotoStudio tx={tx} analysisId={analysisId} showcase={showcase} onUnlock={canUnlock ? (from) => unlock(from) : undefined} unlockLabel={unlockPrice} />}
@@ -642,6 +653,61 @@ export function TransformationExperience({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Phones only: a discreet bar at the bottom once the first purchase button has scrolled away, hidden again when the
+ * paywall itself is on screen (never two purchase buttons at once, never over the paywall). Leads to the paywall.
+ */
+function StickyUnlock({ stripRef, price, onClick }: { stripRef: React.RefObject<HTMLDivElement | null>; price: string; onClick: () => void }) {
+  const [stripAbove, setStripAbove] = useState(false);
+  const [paywallSeen, setPaywallSeen] = useState(false);
+  useEffect(() => {
+    // A scroll listener, not an IntersectionObserver: a fast fling can jump over the strip without it ever
+    // intersecting, and the bar would then never show.
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const strip = stripRef.current?.getBoundingClientRect();
+      const paywall = document.getElementById(UNLOCK_TARGET)?.getBoundingClientRect();
+      setStripAbove(Boolean(strip && strip.bottom < 0));
+      // Hidden from the paywall on, and while another purchase button of the page is on screen (one at a time).
+      const otherOnScreen = [...document.querySelectorAll("[data-unlock-cta]")].some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > 0 && r.top < window.innerHeight;
+      });
+      setPaywallSeen(Boolean(paywall && paywall.top < window.innerHeight) || otherOnScreen);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [stripRef]);
+  const show = stripAbove && !paywallSeen;
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.div
+          initial={{ y: 80 }}
+          animate={{ y: 0 }}
+          exit={{ y: 80 }}
+          transition={{ type: "spring", stiffness: 380, damping: 36 }}
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:hidden"
+        >
+          <button type="button" onClick={onClick} className="flex w-full items-center justify-center rounded-full bg-accent px-5 py-3 text-[15px] font-semibold text-white">
+            Récupérer mon annonce <span className="ml-1 whitespace-nowrap">— {price}</span>
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

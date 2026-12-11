@@ -26,11 +26,12 @@ import { openingOf } from "@/lib/listingMakeover";
 
 export const TRANSFORMATION_VERSION = "transformation_v1";
 /**
- * Layout of the page (analytics): v2 = free demonstration / paid result split
- * (2026-12-11, staging): one free retouched photo, partial title, two lines of
- * description, the new cover without the full order.
+ * Layout of the page (analytics), sent with every event of the page as tx_layout:
+ *   v2 = free demonstration / paid result split (2026-12-11, staging);
+ *   v3 = protected blurred gallery, CTA after the preview, sticky phone CTA,
+ *        shorter reveal (2026-12-11, staging).
  */
-export const TRANSFORMATION_LAYOUT = "tx_layout_v2";
+export const TRANSFORMATION_LAYOUT = "tx_layout_v3";
 
 /** Locked page: opening of the rewritten description (about two lines), in characters. */
 export const LOCKED_DESCRIPTION_MAX = 160;

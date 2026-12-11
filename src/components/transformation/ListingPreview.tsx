@@ -182,6 +182,7 @@ export function ListingPreview({
   onSliderUsed,
   compact = false,
   comparable = () => true,
+  blurUrl,
 }: {
   tx: Transformation;
   side: Side;
@@ -189,7 +190,8 @@ export function ListingPreview({
   phase?: RevealPhase;
   onChange: (kind: TxChangeKind) => void;
   onPhoto: (p: TxPhoto, side: Side) => void;
-  onUnlock?: () => void;
+  /** A locked element was clicked ("title_lock", "description_lock", "gallery_lock"): leads to the purchase. */
+  onUnlock?: (from: string) => void;
   /** Retouched version of a photo (photo studio), or null when the studio is off. */
   enhanced?: (p: TxPhoto, small?: boolean) => string | null;
   /** Play the automatic before/after pass on the cover slider (reveal). */
@@ -199,6 +201,8 @@ export function ListingPreview({
   compact?: boolean;
   /** Whether this photo may be compared full size (locked report: its showcase photo only). */
   comparable?: (p: TxPhoto) => boolean;
+  /** Locked report: the server-degraded tile of a photo (protected gallery). */
+  blurUrl?: (p: TxPhoto) => string;
 }) {
   const reduce = useReducedMotion();
   const after = side === "after";
@@ -212,27 +216,46 @@ export function ListingPreview({
   // Locked report, once the photos moved: the new cover, and the rest of the optimised gallery as ONE locked panel
   // (the order of the other photos is paid; no stand-in order is shown).
   const lockedGallery = after && showsNewOrder && tx.after.orderLocked;
-  const othersCount = Math.max(0, tx.photosAnalysed - 1);
-  const galleryLock = (cls: string, row = false) => (
-    <motion.button
-      type="button"
-      key="gallery-lock"
-      onClick={onUnlock}
-      disabled={!onUnlock}
-      initial={reduce ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5, delay: 0.25 }}
-      className={`flex items-center justify-center gap-2 bg-background-alt text-center text-muted transition-colors enabled:hover:text-foreground ${row ? "flex-row px-4 py-3" : "flex-col p-6"} ${cls}`}
-    >
-      <Lock size={row ? 15 : 22} className="shrink-0" />
-      <span className={row ? "text-left text-[13.5px] leading-snug" : ""}>
-        <span className={`block font-semibold text-foreground ${row ? "inline" : "text-[16px]"}`}>Galerie optimisée</span>
-        <span className={row ? "inline" : "mt-1 block max-w-[16rem] text-[13.5px] leading-snug"}>
-          {row ? " · " : ""}
-          {othersCount > 1 ? `Le nouvel ordre de tes ${othersCount} autres photos est prêt.` : "Le nouvel ordre de tes photos est prêt."}
+  // The protected gallery: the other photos as server-degraded 24 px tiles (api/tx-preview), in their CURRENT order
+  // (by photo number: the new order is never hinted at), under one discreet lock and a way to get the listing.
+  const others = tx.before.gallery.filter((p) => p.n !== tx.after.cover?.n).slice(0, 4);
+  const protectedGallery = (cls: string, row = false) => (
+    <div key="gallery-protected" className={`relative overflow-hidden bg-background-alt ${cls}`}>
+      <div className={`grid h-full w-full gap-1 ${others.length > 1 ? "grid-cols-2" : "grid-cols-1"} ${others.length > 2 ? "grid-rows-2" : ""}`}>
+        {others.map((p, i) => (
+          <motion.span
+            key={p.n}
+            className={`relative block overflow-hidden ${others.length === 3 && i === 2 ? "col-span-2" : ""}`}
+            initial={reduce ? false : { opacity: 0, scale: 1.06 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, delay: 0.1 + i * 0.12 }}
+          >
+            {blurUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={blurUrl(p)} alt="" aria-hidden className="h-full w-full scale-125 object-cover blur-xl" draggable={false} />
+            )}
+          </motion.span>
+        ))}
+      </div>
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-white/10 via-white/25 to-white/40" />
+      <motion.button
+        type="button"
+        onClick={() => onUnlock?.("gallery_lock")}
+        disabled={!onUnlock}
+        initial={reduce ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: 0.5 }}
+        className={`absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center rounded-2xl bg-white/92 text-center shadow-[0_18px_40px_-20px_rgba(28,26,23,0.55)] backdrop-blur ${
+          row ? "w-[min(17rem,calc(100%-2rem))] flex-col gap-1 px-4 py-3" : "w-[min(20rem,calc(100%-2rem))] flex-col gap-1 px-5 py-4"
+        }`}
+      >
+        <Lock size={row ? 16 : 20} className="shrink-0 text-accent" />
+        <span className="min-w-0">
+          <span className={`block font-semibold text-foreground ${row ? "text-[14px]" : "text-[16.5px]"}`}>Ta nouvelle galerie est prête</span>
+          {onUnlock && <span className={`block font-semibold text-accent-hover ${row ? "text-[13px]" : "mt-0.5 text-[14px]"}`}>Récupérer mon annonce</span>}
         </span>
-      </span>
-    </motion.button>
+      </motion.button>
+    </div>
   );
   const cover = gallery[0] ?? null;
   // `small`: gallery tiles, a lighter retouched file (faster on a cold server, sharp at tile size).
@@ -309,7 +332,7 @@ export function ListingPreview({
           {newCoverTag("top-14 left-4")}
         </motion.div>
       </motion.div>
-      {lockedGallery && othersCount > 0 && <div className="px-2 pt-2">{galleryLock("w-full rounded-lg", true)}</div>}
+      {lockedGallery && others.length > 0 && <div className="px-2 pt-2">{protectedGallery("aspect-[16/10] w-full rounded-xl", true)}</div>}
       {gallery.length > 1 && (
         <div className="grid grid-cols-5 gap-1.5 px-2 pt-2">
           {gallery.slice(1, 6).map((p, i) => (
@@ -325,13 +348,13 @@ export function ListingPreview({
 
   // ---- Desktop mosaic (cover + up to 4), same tiles so they glide too.
   const shown = gallery.slice(0, gallery.length >= 5 ? 5 : gallery.length >= 3 ? 3 : gallery.length);
-  const mosaic = lockedGallery && othersCount > 0 && cover ? (
+  const mosaic = lockedGallery && others.length > 0 && cover ? (
     <div className="hidden h-[400px] grid-cols-4 grid-rows-1 gap-2 p-2 sm:grid">
       <motion.div key={cover.n} layoutId={`${side}-m-${cover.n}`} transition={layoutTransition} className="relative col-span-2 overflow-hidden rounded-l-[22px]">
         {coverBlock("h-full w-full", "")}
         {newCoverTag("top-3 left-3")}
       </motion.div>
-      {galleryLock("col-span-2 rounded-r-[22px]")}
+      {protectedGallery("col-span-2 rounded-r-[22px]")}
     </div>
   ) : (
     <div
@@ -397,7 +420,7 @@ export function ListingPreview({
   const titleLock =
     after && done && tx.after.titleIsExcerpt ? (
       onUnlock ? (
-        <button type="button" onClick={onUnlock} className="mt-1.5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-accent-hover hover:underline">
+        <button type="button" onClick={() => onUnlock("title_lock")} className="mt-1.5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-accent-hover hover:underline">
           <Lock size={13} /> Ton nouveau titre est prêt.
         </button>
       ) : (
@@ -536,7 +559,7 @@ export function ListingPreview({
                         <div className="h-3 w-[64%] rounded-full bg-background-alt" />
                       </div>
                       {onUnlock && (
-                        <button type="button" onClick={onUnlock} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-accent-hover hover:underline">
+                        <button type="button" onClick={() => onUnlock("description_lock")} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-semibold text-accent-hover hover:underline">
                           <Lock size={13} /> Ta description complète est prête à publier.
                         </button>
                       )}

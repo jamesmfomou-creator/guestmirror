@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { setResultVersionOverride, track } from "@/lib/analytics";
-import { TRANSFORMATION_VERSION } from "@/lib/transformation";
+import { setResultVersionOverride, setTxLayout, track } from "@/lib/analytics";
+import { TRANSFORMATION_LAYOUT, TRANSFORMATION_VERSION } from "@/lib/transformation";
 
 /**
  * Marks every analytics event of this page as result_version
@@ -11,7 +11,14 @@ import { TRANSFORMATION_VERSION } from "@/lib/transformation";
  */
 export function TransformationVersionMark() {
   setResultVersionOverride(TRANSFORMATION_VERSION);
-  useEffect(() => () => setResultVersionOverride(null), []);
+  setTxLayout(TRANSFORMATION_LAYOUT);
+  useEffect(
+    () => () => {
+      setResultVersionOverride(null);
+      setTxLayout(null);
+    },
+    []
+  );
   return null;
 }
 

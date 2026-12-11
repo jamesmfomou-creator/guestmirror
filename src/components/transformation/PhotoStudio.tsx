@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Lock, Sparkles } from "lucide-react";
+import { Download, Sparkles } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
 import { setStudioCounts } from "@/lib/transformationStore";
@@ -22,10 +22,11 @@ import { BeforeAfterSlider } from "./BeforeAfterSlider";
 // the host sees on their listing today; a new place is said as such
 // ("Photo 5 · position 1"). Measurements (?meta=1) are made on the small size.
 
-export function studioUrl(analysisId: string, p: TxPhoto, opts: { full?: boolean; download?: boolean; meta?: boolean; small?: boolean } = {}): string {
+export function studioUrl(analysisId: string, p: TxPhoto, opts: { full?: boolean; download?: boolean; meta?: boolean; small?: boolean; thumb?: boolean } = {}): string {
   const q = new URLSearchParams();
   if (opts.full) q.set("size", "full");
   else if (opts.small || opts.meta) q.set("size", "small");
+  else if (opts.thumb) q.set("size", "thumb");
   if (opts.download) q.set("download", "1");
   if (opts.meta) q.set("meta", "1");
   const s = q.toString();
@@ -144,7 +145,6 @@ export function PhotoStudio({
   const positionOf = (p: TxPhoto) => (locked ? null : photos.findIndex((x) => x.n === p.n) + 1);
   const rest = hero ? photos.filter((p) => p.n !== hero.n) : photos;
   const imageError = (p: TxPhoto) => () => track("photo_studio_image_error", { analysisId, photo: p.n, locked });
-  const count = allIn ? retouched : null;
 
   return (
     <section ref={ref} id="tx-studio" className="mx-auto mt-10 max-w-5xl scroll-mt-24 sm:mt-14" aria-labelledby="studio-heading">
@@ -229,10 +229,10 @@ export function PhotoStudio({
                     className="group relative aspect-square overflow-hidden rounded-xl bg-background-alt"
                     aria-label={`Photo ${p.n} : version retouchée dans l'annonce complète`}
                   >
-                    {/* The small tile only (640 px): the full-size retouch is part of the paid listing. */}
+                    {/* A 400 px thumbnail only: larger retouched files are part of the paid listing (enforced by the API). */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={m?.changed ? studioUrl(analysisId, p, { small: true }) : p.url}
+                      src={m?.changed ? studioUrl(analysisId, p, { thumb: true }) : p.url}
                       alt=""
                       loading="lazy"
                       className="h-full w-full object-cover"
@@ -243,9 +243,6 @@ export function PhotoStudio({
                       }}
                     />
                     <span className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
-                    <span className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-foreground shadow-sm">
-                      <Lock size={12} />
-                    </span>
                     <span className="absolute bottom-1.5 left-2 text-[11.5px] font-semibold text-white">Photo {p.n}</span>
                   </button>
                 );
@@ -263,10 +260,11 @@ export function PhotoStudio({
                   track("transformation_cta_clicked", { analysisId, from: "studio_secondary" });
                   onUnlock("studio_secondary");
                 }}
+                data-unlock-cta
                 className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-foreground/15 bg-background px-5 py-3 text-[14.5px] font-semibold text-foreground hover:border-foreground/40 sm:w-auto"
               >
                 <span>
-                  {count === 1 ? "Récupérer ma photo retouchée" : count !== null && count > 1 ? `Récupérer mes ${count} photos retouchées` : "Récupérer mes photos retouchées"}{" "}
+                  Récupérer mes photos et mon annonce{" "}
                   <span className="whitespace-nowrap">— {unlockLabel}</span>
                 </span>
               </button>

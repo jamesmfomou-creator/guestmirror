@@ -4,7 +4,8 @@ import { getAccessForEmail } from "@/lib/access/reportAccess";
 import { readStoredImage } from "@/lib/images";
 import { rememberStudio } from "@/lib/photoStudioCache";
 import { showcasePhotoNumber } from "@/lib/studioShowcase";
-import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, STUDIO_SMALL_MAX, type StudioResult } from "@/lib/photoStudio";
+import { normalizedOrder } from "@/lib/transformation";
+import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, STUDIO_SMALL_MAX, STUDIO_THUMB_MAX, type StudioResult } from "@/lib/photoStudio";
 
 // GET /api/photo-studio/<analysis id>/<photo number>[?size=full|small][&download=1][&meta=1]
 // GET /api/photo-studio/<analysis id>/showcase  ->  { n }: the photo a locked report shows full size
@@ -15,9 +16,9 @@ import { enhancePhoto, photoStudioEnabled, STUDIO_FULL_MAX, STUDIO_PREVIEW_MAX, 
 // Same visibility as the report itself (a Pro report: its owner only).
 //
 // Free / paid boundary (enforced here, not by the page):
-//   - small tiles (640 px) and the measurements (?meta=1): every viewer;
-//   - the screen-size preview (960 px): every photo once unlocked, ONE photo
-//     on a locked report (lib/studioShowcase.ts);
+//   - thumbnails (?size=thumb, 400 px) and the measurements (?meta=1): every viewer;
+//   - small tiles (640 px) and the screen-size preview (960 px): every photo
+//     once unlocked, ONE photo on a locked report (lib/studioShowcase.ts);
 //   - the full-size file and the download: unlocked reports only.
 
 export const runtime = "nodejs";
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const texts = [...(Array.isArray(p.strengths) ? p.strengths : []), ...(Array.isArray(p.weaknesses) ? p.weaknesses : [])];
     return texts.filter((t): t is string => typeof t === "string").join(" ");
   };
+  const newCover = () => normalizedOrder(report.recommended_photo_order, analysis.images.length).find((k) => Boolean(analysis.images[k - 1])) ?? null;
   let showcaseCache: Promise<number | null> | null = null;
   const showcase = () => (showcaseCache ??= showcasePhotoNumber(report.recommended_photo_order, analysis.images, (k) => compute(k, STUDIO_SMALL_MAX), wordsAbout));
   let unlockedCache: boolean | null = null;
@@ -70,14 +72,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const sp = req.nextUrl.searchParams;
   const wantsFull = sp.get("size") === "full" || sp.get("download") === "1";
   const wantsSmall = !wantsFull && sp.get("size") === "small";
+  const wantsThumb = !wantsFull && sp.get("size") === "thumb";
   if (wantsFull && !(await isUnlocked())) {
     return NextResponse.json({ error: "Les photos retouchées à télécharger font partie de l'annonce complète." }, { status: 403, headers: NO_STORE });
   }
-  // Screen-size preview of a locked report: its showcase photo only (measurements, ?meta=1, are not pixels).
-  if (!wantsFull && !wantsSmall && sp.get("meta") !== "1" && !(await isUnlocked()) && (await showcase()) !== n) {
+  // Locked report: 640 and 960 px for its showcase photo only; the others as thumbnails (measurements, ?meta=1,
+  // are not pixels: they are computed on the small size whatever the viewer).
+  // The new cover is part of the free preview too (shown large on the listing).
+  const freeLarge = async () => n === newCover() || (await showcase()) === n;
+  if (!wantsFull && !wantsThumb && sp.get("meta") !== "1" && !(await isUnlocked()) && !(await freeLarge())) {
     return NextResponse.json({ error: "Cette retouche fait partie de l'annonce complète." }, { status: 403, headers: NO_STORE });
   }
-  const max = wantsFull ? STUDIO_FULL_MAX : wantsSmall ? STUDIO_SMALL_MAX : STUDIO_PREVIEW_MAX;
+  const max = wantsFull ? STUDIO_FULL_MAX : wantsThumb ? STUDIO_THUMB_MAX : wantsSmall || sp.get("meta") === "1" ? STUDIO_SMALL_MAX : STUDIO_PREVIEW_MAX;
 
   let result: StudioResult;
   try {

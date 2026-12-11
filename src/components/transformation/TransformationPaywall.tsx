@@ -80,7 +80,7 @@ export function TransformationUnlockStrip({ analysisId, summary, inputMethod }: 
               Récupérer mon annonce <span className="whitespace-nowrap">— {price}</span>
             </span>
           </button>
-          <p className="mt-2 text-center text-[12.5px] text-muted">Paiement unique · Sans abonnement</p>
+          <p className="mt-2 text-center text-[12.5px] text-muted">Paiement unique · Sans abonnement · Paiement sécurisé</p>
         </div>
       </div>
       {error && (

@@ -300,6 +300,26 @@ declare global {
  * carries result_version "transformation_v1" instead of RESULT_VERSION.
  */
 let resultVersionOverride: string | null = null;
+let txLayout: string | null = null;
+/** Transformation page layout (lib/transformation.ts TRANSFORMATION_LAYOUT), sent with every event of that page. */
+export function setTxLayout(layout: string | null) {
+  txLayout = layout;
+}
+
+/**
+ * Internal traffic (the owner's own tests): opening any page with ?gm_internal=1 marks this browser, ?gm_internal=0
+ * unmarks it. Every event then carries internal: true, to be excluded from commercial statistics.
+ */
+export function isInternalTraffic(): boolean {
+  try {
+    const q = new URLSearchParams(window.location.search).get("gm_internal");
+    if (q === "1") localStorage.setItem("gm_internal", "1");
+    else if (q === "0") localStorage.removeItem("gm_internal");
+    return localStorage.getItem("gm_internal") === "1";
+  } catch {
+    return false;
+  }
+}
 export function setResultVersionOverride(version: string | null): void {
   resultVersionOverride = version;
 }
@@ -327,6 +347,8 @@ export function track(event: AnalyticsEvent, props?: Props) {
     pricing_version: PRICING_VERSION,
     // Free result version: compare before/after periods, never mix them.
     result_version: resultVersionOverride ?? RESULT_VERSION,
+    tx_layout: txLayout ?? undefined,
+    internal: isInternalTraffic() || undefined,
     // Journey version (onboarding + loader + free result framing).
     journey_version: JOURNEY_VERSION,
     // 7,90 € offer card presentation (lib/resultVersion.ts).

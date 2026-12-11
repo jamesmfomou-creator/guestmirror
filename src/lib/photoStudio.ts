@@ -564,3 +564,5 @@ export const STUDIO_PREVIEW_MAX = 960;
 /** Gallery tiles of the reveal: lighter, so the retouch step is ready quickly even on a cold server. */
 export const STUDIO_SMALL_MAX = 640;
 export const STUDIO_FULL_MAX = 1280;
+/** Locked page: the other photos' retouched tiles (thumbnails only; 640 px and up are paid, the showcase aside). */
+export const STUDIO_THUMB_MAX = 400;
