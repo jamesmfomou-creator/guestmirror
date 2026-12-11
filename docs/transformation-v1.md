@@ -497,3 +497,30 @@ Also:
   - Every free page shows exactly 1 comparator, the gallery lock, the CTA after the preview and the score at the top. No broken images.
   - The full title is absent from every free HTML page.
   - Unit tests: 675 pass.
+
+## tx_layout_v3 (2026-12-11, staging only; 1cb46c9, 3c40c42, da9e820)
+- **Protected gallery (locked):** the other photos are shown as 24 px images that the server degrades and blurs (`GET /api/tx-preview/[id]/[n]`, about 1 KB, computed on the fly, nothing stored).
+  - Shown in the photos' current order, never the new one.
+  - One overlay: "Ta nouvelle galerie est prête · Récupérer mon annonce".
+  - Desktop: 2×2 next to the cover. Mobile: 2×2 under the cover.
+  - Preloaded with the reveal.
+- **Photo API, locked report:**
+  - 640/960 px: only the showcase photo and the new cover;
+  - every other photo: a 400 px thumbnail (`?size=thumb`);
+  - full size and ZIP: paid only (unchanged).
+- **Reveal:** steps of 1.0/1.8/1.5/1.7/1.5 s. Measured cold on staging, 7.4–11.2 s from "Annonce actuelle" to "Annonce optimisée", loading included.
+  - The listing's retouched files are preloaded in parallel and never wait for the showcase answer.
+  - The first purchase button comes forward at the end of the reveal.
+- **Phones:** a discreet sticky purchase bar appears once the first button has scrolled away. It is hidden while another purchase button (`data-unlock-cta`) or the paywall is on screen.
+- **Studio:**
+  - CTA "Récupérer mes photos et mon annonce — 7,90 €" (same purchase);
+  - no lock on each thumbnail.
+- **Analytics:**
+  - `tx_layout: "tx_layout_v3"` on every event of the page;
+  - click origins `gallery_lock`, `title_lock`, `description_lock`, `sticky_mobile`, `studio_secondary`, `after_preview`;
+  - `internal: true` on every event from a browser opened once with `?gm_internal=1` (undo with `?gm_internal=0`);
+  - payments: the existing server-side `payment_completed` / `one_time_payment_completed`, deduplicated.
+- **Validation (stg5):** 6 listings free and paid, desktop and mobile, plus Pro.
+  - Access matrix: free small 403, thumb 200, blur 200, full 403, ZIP 403; paid 200 everywhere.
+  - Only flag: the report paid during the Stripe TEST run.
+  - Mobile at 360/390/430/768: no horizontal overflow, comparator draggable.
