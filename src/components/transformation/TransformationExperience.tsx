@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { preload as preloadResource } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Check, ChevronRight, Columns2, FastForward, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Columns2, FastForward, Image as ImageIcon, Loader2, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { setHeaderAction, useStudioCounts } from "@/lib/transformationStore";
 import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
@@ -91,6 +91,9 @@ export function TransformationExperience({
   // Server render starts on the current listing (a first visit plays the reveal: no flash of the end state); the
   // browser jumps straight to the optimised listing when the reveal is not played.
   const [phase, setPhase] = useState<RevealPhase>("before");
+  // The host's own photos are decoded: until then the card is veiled ("Chargement de ton annonce…") and nothing
+  // moves, never a reveal starting on empty photo slots (slow phone network, cold cache).
+  const [photosReady, setPhotosReady] = useState(false);
   const [run, setRun] = useState(0);
   const [autoplay, setAutoplay] = useState(true);
   const token = useRef(0);
@@ -150,14 +153,17 @@ export function TransformationExperience({
     window.setTimeout(() => {
       if (alive()) setPhase("done");
     }, 25000);
-    // The retouched photos must be on screen when the sweep starts: fetched now, the current listing stays at
-    // least 1.6 s, at most 5 s (a cold server), and the retouch step is skipped if they are still not there.
-    // The host's own photos (the current listing, then the new cover) are decoded before anything moves.
+    // The retouched photos are fetched now, in parallel (not after the showcase answer: the listing's retouched
+    // files do not depend on it); the retouch step is skipped if they are still not there.
+    const ready = studio ? preload(revealImages(), 5000) : Promise.resolve(false);
+    // The host's own photos (the current listing, the new cover, the protected gallery's tiles) are decoded
+    // before anything moves: the clock of the reveal starts when they are on screen (at most 6 s of veil).
     const originals = [...new Set([...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)].map((p) => p.url))];
-    const originalsReady = preload([...originals, ...blurImages], 4000);
-    // In parallel, not after the showcase answer: the listing's retouched files do not depend on it.
-    const ready = studio ? preload(revealImages(), 3500) : Promise.resolve(false);
-    const [loaded] = await Promise.all([ready, originalsReady, wait(1000)]);
+    await preload([...originals, ...blurImages], 6000);
+    if (!alive()) return;
+    setPhotosReady(true);
+    // The current listing, photos on screen, for 1.2 s at least.
+    const [loaded] = await Promise.all([ready, wait(1200)]);
     if (!alive()) return;
     if (loaded) {
       setPhase("retouch");
@@ -250,7 +256,8 @@ export function TransformationExperience({
   // Small retouched tiles requested from the HTML itself (<link rel="preload">), before the page is even
   // interactive: on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them. (Full-size
   // previews wait for the showcase answer on a locked report.)
-  if (studio) for (const u of revealImages()) preloadResource(u, { as: "image", fetchPriority: "high" });
+  // Normal priority: the host's own photos (in the HTML) come first, they open the reveal.
+  if (studio) for (const u of revealImages()) preloadResource(u, { as: "image" });
   for (const u of blurImages) preloadResource(u, { as: "image" });
 
   // Locked report: the header's main button leads to THIS report's paywall ("Récupérer mon annonce").
@@ -483,7 +490,7 @@ export function TransformationExperience({
       {/* ---------------- The listing ---------------- */}
       <div ref={listingRef} className="relative mt-5 sm:mt-6">
         {/* Steps of the reveal (a filmed reveal shows where it is going). */}
-        {playing && run > 0 && !split && (
+        {playing && run > 0 && photosReady && !split && (
           <div className="absolute -top-3 right-6 left-6 z-30 flex gap-1.5" aria-hidden>
             {steps.map((st) => (
               <span key={st} className="h-1 flex-1 overflow-hidden rounded-full bg-border">
@@ -520,6 +527,22 @@ export function TransformationExperience({
               choose(end < start ? "after" : "before", "swipe");
             }}
           >
+            <AnimatePresence>
+              {playing && !photosReady && (
+                <motion.div
+                  key="tx-loading"
+                  initial={false}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: reduce ? 0 : 0.35 }}
+                  role="status"
+                  className="absolute inset-0 z-20 flex items-start justify-center rounded-[28px] bg-background/70 pt-28 backdrop-blur-md sm:pt-40"
+                >
+                  <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-[13.5px] font-semibold text-foreground shadow-sm">
+                    <Loader2 size={15} className="animate-spin text-accent" /> Chargement de ton annonce…
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={side}
