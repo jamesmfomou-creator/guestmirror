@@ -465,3 +465,35 @@ Also:
 - `STAGING_SHOW_ACCESS_CODES=1` with `EMAIL_DELIVERY_DISABLED=1`.
 - `STRIPE_WEBHOOK_SECRET` pointing to the Stripe TEST endpoint `we_1UlDdPAV5mFz3N4JDfaLzjyi`.
 - The QA test promo code.
+
+### Finishing pass on the owner's desktop review (2026-12-11, e4437b1 + 17812dc, staging)
+- **Gallery (locked):** `after.gallery` carries the new cover only. The rest is a "Galerie optimisée" panel. This applies to:
+  - the reveal;
+  - the final preview;
+  - side-by-side mode;
+  - the order sheet.
+
+  The studio keeps every photo in its current order. Nothing on the page allows the paid order to be reconstructed.
+- **Showcase photo:** an interior with a visible retouch comes first, with impact ≥ 8. A photo counts as an exterior when:
+  - blue sky covers more than 12 % of the top third (`measured.skyShare`); or
+  - the report's own strengths and weaknesses describe it as one (facade, street, "ne montre rien du logement"…).
+
+  Exteriors are used only as a fallback.
+- **Comparators:** exactly one free comparator, in the studio. The preview cover is no longer a slider when the report is locked.
+- **Image loading:** the reveal waits until the host's photos and the retouched tiles are loaded and `decode()`d (4 s at most). Tiles pulse while loading.
+- **Page:**
+  - first purchase button right under the preview (`TransformationUnlockStrip`, same checkout, `from: after_preview`);
+  - paywall titled "Récupère ta nouvelle annonce, prête à publier.";
+  - current score and number of points at the top; the score reminder before the paywall is removed;
+  - "Photos retouchées" row in "Ce que GuestMirror a changé", with measured counts.
+- **Wording:**
+  - strengths that name a photo by its place are no longer shown on the optimised listing;
+  - the diagnostic and the reasons say "annonce actuelle";
+  - stored disclaimers are displayed as "Le score GuestMirror est une estimation";
+  - no "haute qualité" claim.
+- **Header (result pages):** once the page is scrolled, an opaque band covers the area from the top of the screen down to under the header. The CTA reads "Récupérer" below 390 px.
+- **Validation:**
+  - stg5: all checks pass. The only flag is 6-deja-optimisee "free", which is expected because it was paid during the Stripe TEST run.
+  - Every free page shows exactly 1 comparator, the gallery lock, the CTA after the preview and the score at the top. No broken images.
+  - The full title is absent from every free HTML page.
+  - Unit tests: 675 pass.
