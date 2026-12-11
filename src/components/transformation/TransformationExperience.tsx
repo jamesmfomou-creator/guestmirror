@@ -116,23 +116,21 @@ export function TransformationExperience({
   // Locked report: ONE interactive comparator, in the photo studio (its showcase photo). The cover of the preview is
   // never a second copy of it. Unlocked: the cover compares itself, the studio shows every photo.
   const comparable = useCallback(() => !tx.locked, [tx.locked]);
-  // The retouched file of a photo: full screen size only where allowed, otherwise the small tile.
+  // The retouched file of a photo on the listing. Locked: the new cover at screen size, every other photo as a
+  // 400 px thumbnail (what the API serves before payment). The showcase photo is shown large in the studio only,
+  // so the listing never waits for it.
   const retouchedUrl = useCallback(
-    (p: TxPhoto, small?: boolean, show: number | null | undefined = showcase) =>
-      // Locked: every photo but the showcase only as a 400 px thumbnail (what the API serves before payment).
-      tx.locked && p.n !== show && p.n !== tx.after.cover?.n ? studioUrl(analysisId, p, { thumb: true }) : studioUrl(analysisId, p, { small }),
-    [analysisId, tx.locked, tx.after.cover?.n, showcase]
+    (p: TxPhoto, small?: boolean) =>
+      tx.locked && p.n !== tx.after.cover?.n ? studioUrl(analysisId, p, { thumb: true }) : studioUrl(analysisId, p, { small }),
+    [analysisId, tx.locked, tx.after.cover?.n]
   );
   // What the retouch step shows: both covers (current, then new), the other tiles small.
-  const revealImages = useCallback(
-    (show: number | null | undefined = showcase) => {
-      const covers = [tx.before.gallery[0], tx.after.gallery[0]].filter(Boolean) as TxPhoto[];
-      const tiles = [...tx.before.gallery.slice(1, 6), ...tx.after.gallery.slice(1, 6)];
-      const urls = [...covers.map((p) => retouchedUrl(p, false, show)), ...tiles.map((p) => retouchedUrl(p, true, show))];
-      return [...new Set(urls)];
-    },
-    [tx, retouchedUrl, showcase]
-  );
+  const revealImages = useCallback(() => {
+    const covers = [tx.before.gallery[0], tx.after.gallery[0]].filter(Boolean) as TxPhoto[];
+    const tiles = [...tx.before.gallery.slice(1, 6), ...tx.after.gallery.slice(1, 6)];
+    const urls = [...covers.map((p) => retouchedUrl(p, false)), ...tiles.map((p) => retouchedUrl(p, true))];
+    return [...new Set(urls)];
+  }, [tx, retouchedUrl]);
   const play = useCallback(async () => {
     const me = ++token.current;
     setSide("after");
@@ -151,9 +149,8 @@ export function TransformationExperience({
     // The host's own photos (the current listing, then the new cover) are decoded before anything moves.
     const originals = [...new Set([...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)].map((p) => p.url))];
     const originalsReady = preload(originals, 4000);
-    const ready = studio
-      ? Promise.race([loadShowcase(), wait(2500).then(() => undefined)]).then((show) => preload(revealImages(show), 4000))
-      : Promise.resolve(false);
+    // In parallel, not after the showcase answer: the listing's retouched files do not depend on it.
+    const ready = studio ? preload(revealImages(), 3500) : Promise.resolve(false);
     const [loaded] = await Promise.all([ready, originalsReady, wait(1000)]);
     if (!alive()) return;
     if (loaded) {
@@ -178,7 +175,7 @@ export function TransformationExperience({
     }
     setPhase("done");
     track("transformation_reveal_completed", { analysisId, locked: tx.locked });
-  }, [studio, revealImages, loadShowcase, hasCoverOrOrder, hasTitle, hasDescription, analysisId, tx]);
+  }, [studio, revealImages, hasCoverOrOrder, hasTitle, hasDescription, analysisId, tx]);
   // The visitor acted before the reveal started (Passer, a side chosen): it must not start after that.
   const tookOver = useRef(false);
   const skip = () => {
@@ -247,9 +244,7 @@ export function TransformationExperience({
   // Small retouched tiles requested from the HTML itself (<link rel="preload">), before the page is even
   // interactive: on a cold server they take 1 to 3 s, and the retouch step of the reveal needs them. (Full-size
   // previews wait for the showcase answer on a locked report.)
-  if (studio)
-    for (const p of [...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)])
-      preloadResource(studioUrl(analysisId, p, tx.locked ? { thumb: true } : { small: true }), { as: "image", fetchPriority: "high" });
+  if (studio) for (const u of revealImages()) preloadResource(u, { as: "image", fetchPriority: "high" });
 
   // Locked report: the header's main button leads to THIS report's paywall ("Récupérer mon annonce").
   useEffect(() => {
