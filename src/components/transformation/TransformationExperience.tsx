@@ -156,10 +156,12 @@ export function TransformationExperience({
     // The retouched photos are fetched now, in parallel (not after the showcase answer: the listing's retouched
     // files do not depend on it); the retouch step is skipped if they are still not there.
     const ready = studio ? preload(revealImages(), 5000) : Promise.resolve(false);
-    // The host's own photos (the current listing, the new cover, the protected gallery's tiles) are decoded
-    // before anything moves: the clock of the reveal starts when they are on screen (at most 6 s of veil).
+    // The protected gallery's tiles (server-made) are only needed at the "photos" step.
+    const tilesReady = blurImages.length ? preload(blurImages, 6000) : Promise.resolve(true);
+    // The host's own photos (the current listing, the new cover) are decoded before anything moves: the clock of
+    // the reveal starts when they are on screen (at most 6 s of veil).
     const originals = [...new Set([...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)].map((p) => p.url))];
-    await preload([...originals, ...blurImages], 6000);
+    await preload(originals, 6000);
     if (!alive()) return;
     setPhotosReady(true);
     // The current listing, photos on screen, for 1.2 s at least.
@@ -171,6 +173,8 @@ export function TransformationExperience({
       if (!alive()) return;
     }
     if (hasCoverOrOrder) {
+      await tilesReady;
+      if (!alive()) return;
       setPhase("photos");
       await wait(1500);
       if (!alive()) return;
@@ -327,6 +331,13 @@ export function TransformationExperience({
     setPhoto({ p, side: s });
     track("transformation_photo_opened", { analysisId, side: s, photo: p.n });
   };
+  // The protected gallery on screen, once per page (the preview remounts when the side changes).
+  const galleryLockTracked = useRef(false);
+  const galleryLockSeen = () => {
+    if (galleryLockTracked.current) return;
+    galleryLockTracked.current = true;
+    track("transformation_gallery_lock_viewed", { analysisId, during_reveal: phase !== "done" });
+  };
   const unlock = (from: string) => {
     track("transformation_unlock_clicked", { analysisId, from });
     setActive(null);
@@ -381,6 +392,7 @@ export function TransformationExperience({
       onChange={(k) => openChange(k, "marker")}
       onPhoto={openPhoto}
       onUnlock={canUnlock ? (from) => unlock(from) : undefined}
+      onGalleryLockSeen={galleryLockSeen}
       onSliderUsed={() => track("photo_studio_slider_used", { analysisId, photo: tx.after.cover?.n ?? null, from: "cover" })}
       comparable={comparable}
       blurUrl={blurUrl}

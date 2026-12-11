@@ -5,6 +5,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-m
 import { BedDouble, Bath, Check, DoorOpen, Lock, MapPin, Star, Users } from "lucide-react";
 import type { Transformation, TxChangeKind, TxPhoto } from "@/lib/transformation";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
+import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
 
 // A traveller's view of the listing -- GuestMirror's own layout, never a copy
 // of a booking platform's interface. `side` picks the listing as it is
@@ -56,6 +57,16 @@ function Marker({ n, onClick, label }: { n: number; onClick: () => void; label: 
     >
       {n}
     </button>
+  );
+}
+
+/** A block that reports its first time on screen (half visible), e.g. the protected gallery. */
+function SeenOnce({ onSeen, className, children }: { onSeen?: () => void; className: string; children: React.ReactNode }) {
+  const ref = useInViewOnce<HTMLDivElement>(() => onSeen?.(), 0.5);
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
   );
 }
 
@@ -177,6 +188,7 @@ export function ListingPreview({
   onChange,
   onPhoto,
   onUnlock,
+  onGalleryLockSeen,
   enhanced,
   sweep = false,
   onSliderUsed,
@@ -192,6 +204,8 @@ export function ListingPreview({
   onPhoto: (p: TxPhoto, side: Side) => void;
   /** A locked element was clicked ("title_lock", "description_lock", "gallery_lock"): leads to the purchase. */
   onUnlock?: (from: string) => void;
+  /** The protected gallery came on screen (tracked once per page by the caller). */
+  onGalleryLockSeen?: () => void;
   /** Retouched version of a photo (photo studio), or null when the studio is off. */
   enhanced?: (p: TxPhoto, small?: boolean) => string | null;
   /** Play the automatic before/after pass on the cover slider (reveal). */
@@ -220,7 +234,7 @@ export function ListingPreview({
   // (by photo number: the new order is never hinted at), under one discreet lock and a way to get the listing.
   const others = tx.before.gallery.filter((p) => p.n !== tx.after.cover?.n).slice(0, 4);
   const protectedGallery = (cls: string, row = false) => (
-    <div key="gallery-protected" className={`relative overflow-hidden bg-background-alt ${cls}`}>
+    <SeenOnce key="gallery-protected" onSeen={onGalleryLockSeen} className={`relative overflow-hidden bg-background-alt ${cls}`}>
       <div className={`grid h-full w-full gap-1 ${others.length > 1 ? "grid-cols-2" : "grid-cols-1"} ${others.length > 2 ? "grid-rows-2" : ""}`}>
         {others.map((p, i) => (
           <motion.span
@@ -255,7 +269,7 @@ export function ListingPreview({
           {onUnlock && <span className={`block font-semibold text-accent-hover ${row ? "text-[13px]" : "mt-0.5 text-[14px]"}`}>Récupérer mon annonce</span>}
         </span>
       </motion.button>
-    </div>
+    </SeenOnce>
   );
   const cover = gallery[0] ?? null;
   // `small`: gallery tiles, a lighter retouched file (faster on a cold server, sharp at tile size).

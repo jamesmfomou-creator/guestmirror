@@ -46,6 +46,7 @@ export const ANALYTICS_EVENTS = [
   // Layout tx_layout_v2 (2026-12-11, staging): reveal start/end, locked photos, image errors.
   "transformation_reveal_started",
   "transformation_reveal_completed",
+  "transformation_gallery_lock_viewed",
   "photo_studio_locked_photo_clicked",
   "photo_studio_image_error",
   "result_time_spent",
