@@ -524,3 +524,17 @@ Also:
   - Access matrix: free small 403, thumb 200, blur 200, full 403, ZIP 403; paid 200 everywhere.
   - Only flag: the report paid during the Stripe TEST run.
   - Mobile at 360/390/430/768: no horizontal overflow, comparator draggable.
+
+## Launch checklist (2026-12-11, staging 2fc448d)
+
+- **Reveal start**: the reveal waits until the host's own photos are decoded. Until then the card is veiled with "Chargement de ton annonce…", at most 6 s. The 1.2 s "Annonce actuelle" step starts once the photos are on screen. The protected gallery's tiles are awaited before the "photos" step only. Retouched files are preloaded at normal priority, after the host's photos.
+- **Measured on staging** (Chromium emulation, 4G or 3G network, CPU slowed 4–6×, 360–430 px, plus tablet and desktop):
+  - 0 empty photo slot during the reveal;
+  - 60 fps and no frame over 50 ms;
+  - veil 0.3–1.5 s on 4G, about 4.6 s on 3G;
+  - reveal 7.3–8.3 s.
+
+  Screenshots taken during a measurement cause the frame drops seen in earlier runs. Measure without them (`NOSHOT=1`).
+- **Tracking**: `transformation_gallery_lock_viewed` fires once per page, with `during_reveal`. Every client event carries `tx_layout` and `internal`. The server-side `payment_completed` has no `tx_layout`: join it to `checkout_started` on `analysis_id`.
+- **Description check**: "enfants" / "bébé" without backing in the listing is flagged "adapté aux enfants" (à vérifier). "En famille" alone is not.
+- **Sticky phone bar**: on the current page it almost never shows. Another purchase button is on screen nearly everywhere: the strip, then the studio CTA within about 150 px, then the paywall, which hides the bar for good. This is kept as is, with no double CTA.
