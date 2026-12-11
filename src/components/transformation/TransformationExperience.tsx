@@ -5,12 +5,13 @@ import { preload as preloadResource } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Check, ChevronRight, Columns2, FastForward, Image as ImageIcon, Lock, Maximize2, PenLine, RotateCcw, Rows3, Sparkles, Type, X } from "lucide-react";
 import { track } from "@/lib/analytics";
-import { setHeaderAction } from "@/lib/transformationStore";
+import { setHeaderAction, useStudioCounts } from "@/lib/transformationStore";
 import { useInViewOnce } from "@/lib/tracking/useInViewOnce";
 import { TRANSFORMATION_LAYOUT, type Transformation, type TxChange, type TxChangeKind, type TxPhoto } from "@/lib/transformation";
 import { ListingPreview, changeNumber, reached, type RevealPhase, type Side } from "./ListingPreview";
 import { ContentStudio } from "./ContentStudio";
 import { PhotoStudio, studioUrl } from "./PhotoStudio";
+import { TransformationUnlockStrip } from "./TransformationPaywall";
 
 // GuestMirror 3.0 result (result_version transformation_v1). Order of the
 // page, owner's brief: 1. discover the optimised listing, 2. see the
@@ -23,14 +24,21 @@ const KIND_ICON: Record<TxChangeKind, typeof ImageIcon> = { cover: ImageIcon, or
 const UNLOCK_TARGET = "tx-unlock";
 const AUTOPLAY_KEY = "gm_tx_autoplay";
 
-/** Resolves true once every image is loaded (or failed: nothing to wait for), false after `timeoutMs`. */
+/**
+ * Resolves true once every image is loaded AND decoded (ready to paint: no half-drawn beige tile when a step
+ * starts), false after `timeoutMs`. A failed image resolves too: its tile falls back to the original.
+ */
 function preload(urls: string[], timeoutMs: number): Promise<boolean> {
   const all = Promise.all(
     urls.map(
       (u) =>
         new Promise<void>((resolve) => {
           const img = new Image();
-          img.onload = img.onerror = () => resolve();
+          img.onload = () => {
+            if (typeof img.decode === "function") img.decode().then(resolve, resolve);
+            else resolve();
+          };
+          img.onerror = () => resolve();
           img.src = u;
         })
     )
@@ -52,6 +60,8 @@ export function TransformationExperience({
   canUnlock,
   studio = false,
   unlockPrice,
+  score,
+  unlockStrip,
 }: {
   tx: Transformation;
   analysisId: string;
@@ -62,7 +72,12 @@ export function TransformationExperience({
   studio?: boolean;
   /** Price of the purchase ("7,90 €"), for the secondary buttons (same offer as the paywall). */
   unlockPrice?: string;
+  /** Today's score of the CURRENT listing and how many points need attention (never a projected score). */
+  score?: { value: number; attention: number | null } | null;
+  /** Locked report: the first purchase button, right under the listing preview (same purchase as the paywall). */
+  unlockStrip?: { summary: string; inputMethod?: string } | null;
 }) {
+  const studioCounts = useStudioCounts();
   const [side, setSide] = useState<Side>("after");
   const [split, setSplit] = useState(false);
   const [active, setActive] = useState<TxChange | null>(null);
@@ -98,7 +113,9 @@ export function TransformationExperience({
       });
     return showcaseReady.current;
   }, [tx.locked, studio, analysisId]);
-  const comparable = useCallback((p: TxPhoto) => !tx.locked || p.n === showcase, [tx.locked, showcase]);
+  // Locked report: ONE interactive comparator, in the photo studio (its showcase photo). The cover of the preview is
+  // never a second copy of it. Unlocked: the cover compares itself, the studio shows every photo.
+  const comparable = useCallback(() => !tx.locked, [tx.locked]);
   // The retouched file of a photo: full screen size only where allowed, otherwise the small tile.
   const retouchedUrl = useCallback(
     (p: TxPhoto, small?: boolean, show: number | null | undefined = showcase) =>
@@ -130,10 +147,13 @@ export function TransformationExperience({
     }, 25000);
     // The retouched photos must be on screen when the sweep starts: fetched now, the current listing stays at
     // least 1.6 s, at most 5 s (a cold server), and the retouch step is skipped if they are still not there.
+    // The host's own photos (the current listing, then the new cover) are decoded before anything moves.
+    const originals = [...new Set([...tx.before.gallery.slice(0, 6), ...tx.after.gallery.slice(0, 1)].map((p) => p.url))];
+    const originalsReady = preload(originals, 4000);
     const ready = studio
       ? Promise.race([loadShowcase(), wait(2500).then(() => undefined)]).then((show) => preload(revealImages(show), 4000))
       : Promise.resolve(false);
-    const [loaded] = await Promise.all([ready, wait(1400)]);
+    const [loaded] = await Promise.all([ready, originalsReady, wait(1400)]);
     if (!alive()) return;
     if (loaded) {
       setPhase("retouch");
@@ -157,7 +177,7 @@ export function TransformationExperience({
     }
     setPhase("done");
     track("transformation_reveal_completed", { analysisId, locked: tx.locked });
-  }, [studio, revealImages, loadShowcase, hasCoverOrOrder, hasTitle, hasDescription, analysisId, tx.locked]);
+  }, [studio, revealImages, loadShowcase, hasCoverOrOrder, hasTitle, hasDescription, analysisId, tx]);
   // The visitor acted before the reveal started (Passer, a side chosen): it must not start after that.
   const tookOver = useRef(false);
   const skip = () => {
@@ -370,6 +390,23 @@ export function TransformationExperience({
         <h1 id="tx-heading" className="mx-auto mt-2 max-w-2xl font-display text-[27px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-[38px]">
           {pro ? "Voici cette annonce, optimisée." : "Voici ton annonce, optimisée."}
         </h1>
+        {score && (
+          // Today's score of the listing as it is (the diagnostic below explains it). Never an "after" score.
+          <p className="mx-auto mt-3 inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-left text-[13px] leading-tight text-muted sm:mt-4">
+            <span className={`font-display text-[19px] font-semibold ${score.value >= 70 ? "text-score-high" : score.value >= 50 ? "text-score-mid" : "text-score-low"}`}>
+              {score.value}
+              <span className="text-[12px] font-normal text-muted">/100</span>
+            </span>
+            <span>
+              <span className="font-semibold text-foreground">Score de ton annonce actuelle</span>
+              {score.attention ? (
+                <span className="block">
+                  {score.attention} point{score.attention > 1 ? "s méritent" : " mérite"} ton attention
+                </span>
+              ) : null}
+            </span>
+          </p>
+        )}
         <ul className="mx-auto mt-3 flex max-w-2xl flex-wrap justify-center gap-1.5 sm:mt-4 sm:gap-2" aria-label="Améliorations">
           {chips.map((c) => (
             <motion.li
@@ -496,6 +533,8 @@ export function TransformationExperience({
         </button>
       </p>
 
+      {unlockStrip && <TransformationUnlockStrip analysisId={analysisId} summary={unlockStrip.summary} inputMethod={unlockStrip.inputMethod} />}
+
       {/* ---------------- Photo studio (prototype) ---------------- */}
       {studio && <PhotoStudio tx={tx} analysisId={analysisId} showcase={showcase} onUnlock={canUnlock ? (from) => unlock(from) : undefined} unlockLabel={unlockPrice} />}
 
@@ -525,6 +564,31 @@ export function TransformationExperience({
               </li>
             );
           })}
+          {studio && (studioCounts === null || studioCounts.retouched > 0) && (
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  track("transformation_change_opened", { analysisId, kind: "retouch", via: "list", locked: tx.locked });
+                  document.getElementById("tx-studio")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+                }}
+                className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-background sm:px-6"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[13px] font-bold text-white">{tx.changes.length + 1}</span>
+                <Sparkles size={18} className="hidden shrink-0 text-muted sm:block" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15.5px] font-semibold text-foreground">Photos retouchées</span>
+                  <span className="mt-0.5 block text-[14px] leading-snug text-muted">
+                    {studioCounts
+                      ? `${studioCounts.retouched === studioCounts.total ? `Tes ${studioCounts.total} photos` : `${studioCounts.retouched} de tes ${studioCounts.total} photos`} : lumière, couleurs et netteté corrigées. Rien n'est ajouté.`
+                      : "Lumière, couleurs et netteté corrigées sur tes propres photos. Rien n'est ajouté."}
+                  </span>
+                </span>
+                <span className="hidden shrink-0 text-[13px] font-semibold text-accent-hover sm:inline">Voir</span>
+                <ChevronRight size={18} className="shrink-0 text-muted-2" />
+              </button>
+            </li>
+          )}
         </ol>
       </div>
 
@@ -652,13 +716,16 @@ function ChangeDetail({ tx, change, canUnlock, onUnlock }: { tx: Transformation;
               )}
               {change.kind === "order" && (
                 <div className="mt-2 grid grid-cols-3 gap-1.5">
-                  {d.gallery.slice(0, 6).map((p, i) =>
-                    // Locked: the new cover is shown, the other places are part of the paid listing.
-                    s === "after" && tx.after.orderLocked && i > 0 ? (
-                      <div key={p.n} className="flex aspect-square w-full items-center justify-center rounded-lg bg-background-alt text-muted-2">
+                  {/* Locked: the new cover, then locked places (the order of the other photos is paid). */}
+                  {(s === "after" && tx.after.orderLocked
+                    ? [d.gallery[0], ...Array.from({ length: Math.min(5, tx.photosAnalysed - 1) }, () => null)]
+                    : d.gallery.slice(0, 6)
+                  ).map((p, i) =>
+                    p === null ? (
+                      <div key={`lock-${i}`} className="flex aspect-square w-full items-center justify-center rounded-lg bg-background-alt text-muted-2">
                         <Lock size={14} />
                       </div>
-                    ) : (
+                    ) : p === undefined ? null : (
                       <div key={p.n} className="relative">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={p.url} alt="" className="aspect-square w-full rounded-lg object-cover" />
@@ -685,7 +752,7 @@ function ChangeDetail({ tx, change, canUnlock, onUnlock }: { tx: Transformation;
       <p className="mt-5 text-[15px] leading-relaxed text-foreground">{change.summary}</p>
       {change.reasons.length > 0 && (
         <div className="mt-4">
-          <p className="text-[13px] font-semibold text-muted">Pourquoi, d&apos;après l&apos;analyse de ton annonce</p>
+          <p className="text-[13px] font-semibold text-muted">Pourquoi, d&apos;après l&apos;analyse de ton annonce actuelle</p>
           <ul className="mt-2 space-y-2">
             {change.reasons.map((r) => (
               <li key={r} className="flex gap-2.5 text-[14.5px] leading-relaxed text-foreground/90">

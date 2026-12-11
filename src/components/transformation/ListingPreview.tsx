@@ -82,11 +82,13 @@ function Photo({
   const broken = failed === src && Boolean(original);
   const onError = () => setFailed(src);
   return (
+    // A soft pulse behind the photo while it loads (never an empty beige block that reads as broken).
     <button type="button" onClick={onOpen} className={`group relative block overflow-hidden bg-background-alt ${className ?? ""}`} aria-label={`Agrandir : ${alt}`}>
+      <span aria-hidden className="absolute inset-0 animate-pulse bg-gradient-to-br from-background-alt via-border/60 to-background-alt" />
       {wipeFrom && !broken ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={wipeFrom} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+          <img src={wipeFrom} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" draggable={false} decoding="sync" />
           <motion.span
             className="absolute inset-0 block"
             initial={{ clipPath: "inset(0 100% 0 0)" }}
@@ -107,7 +109,7 @@ function Photo({
         </>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={broken ? original : src} alt={alt} onError={onError} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" draggable={false} />
+        <img src={broken ? original : src} alt={alt} onError={onError} className="relative h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" draggable={false} />
       )}
     </button>
   );
@@ -207,6 +209,31 @@ export function ListingPreview({
   const retouched = after && reached(phase, "retouch");
   const data = after ? tx.after : tx.before;
   const gallery = (showsNewOrder ? tx.after.gallery : tx.before.gallery).slice(0, 8);
+  // Locked report, once the photos moved: the new cover, and the rest of the optimised gallery as ONE locked panel
+  // (the order of the other photos is paid; no stand-in order is shown).
+  const lockedGallery = after && showsNewOrder && tx.after.orderLocked;
+  const othersCount = Math.max(0, tx.photosAnalysed - 1);
+  const galleryLock = (cls: string, row = false) => (
+    <motion.button
+      type="button"
+      key="gallery-lock"
+      onClick={onUnlock}
+      disabled={!onUnlock}
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.5, delay: 0.25 }}
+      className={`flex items-center justify-center gap-2 bg-background-alt text-center text-muted transition-colors enabled:hover:text-foreground ${row ? "flex-row px-4 py-3" : "flex-col p-6"} ${cls}`}
+    >
+      <Lock size={row ? 15 : 22} className="shrink-0" />
+      <span className={row ? "text-left text-[13.5px] leading-snug" : ""}>
+        <span className={`block font-semibold text-foreground ${row ? "inline" : "text-[16px]"}`}>Galerie optimisée</span>
+        <span className={row ? "inline" : "mt-1 block max-w-[16rem] text-[13.5px] leading-snug"}>
+          {row ? " · " : ""}
+          {othersCount > 1 ? `Le nouvel ordre de tes ${othersCount} autres photos est prêt.` : "Le nouvel ordre de tes photos est prêt."}
+        </span>
+      </span>
+    </motion.button>
+  );
   const cover = gallery[0] ?? null;
   // `small`: gallery tiles, a lighter retouched file (faster on a cold server, sharp at tile size).
   const srcOf = (p: TxPhoto, small = false) => (retouched && enhanced ? (enhanced(p, small) ?? p.url) : p.url);
@@ -282,6 +309,7 @@ export function ListingPreview({
           {newCoverTag("top-14 left-4")}
         </motion.div>
       </motion.div>
+      {lockedGallery && othersCount > 0 && <div className="px-2 pt-2">{galleryLock("w-full rounded-lg", true)}</div>}
       {gallery.length > 1 && (
         <div className="grid grid-cols-5 gap-1.5 px-2 pt-2">
           {gallery.slice(1, 6).map((p, i) => (
@@ -297,7 +325,15 @@ export function ListingPreview({
 
   // ---- Desktop mosaic (cover + up to 4), same tiles so they glide too.
   const shown = gallery.slice(0, gallery.length >= 5 ? 5 : gallery.length >= 3 ? 3 : gallery.length);
-  const mosaic = (
+  const mosaic = lockedGallery && othersCount > 0 && cover ? (
+    <div className="hidden h-[400px] grid-cols-4 grid-rows-1 gap-2 p-2 sm:grid">
+      <motion.div key={cover.n} layoutId={`${side}-m-${cover.n}`} transition={layoutTransition} className="relative col-span-2 overflow-hidden rounded-l-[22px]">
+        {coverBlock("h-full w-full", "")}
+        {newCoverTag("top-3 left-3")}
+      </motion.div>
+      {galleryLock("col-span-2 rounded-r-[22px]")}
+    </div>
+  ) : (
     <div
       className={`hidden h-[400px] gap-2 p-2 sm:grid ${
         shown.length >= 5 ? "grid-cols-4 grid-rows-2" : shown.length >= 3 ? "grid-cols-3 grid-rows-2" : shown.length === 2 ? "grid-cols-3 grid-rows-1" : "grid-cols-1"
@@ -465,12 +501,6 @@ export function ListingPreview({
             </span>
           )}
         </div>
-
-        {after && done && tx.after.orderLocked && (
-          <p className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] text-muted">
-            <Lock size={13} /> Nouvelle couverture choisie : l&apos;ordre complet de tes {tx.photosAnalysed} photos est dans l&apos;annonce complète.
-          </p>
-        )}
 
         <motion.div initial={false} animate={{ opacity: done ? 1 : 0.35 }} transition={{ duration: 0.4 }}>
           {after && tx.highlights.length > 0 && (

@@ -61,6 +61,8 @@ export interface StudioMeasured {
   /** Mean local contrast (absolute luma difference to a 3 px blur). */
   detailBefore: number;
   detailAfter: number;
+  /** Share of blue-sky pixels in the top third of the original: an exterior shot (facade, street, terrace view). */
+  skyShare: number;
 }
 
 export interface StudioResult {
@@ -310,6 +312,14 @@ export async function enhancePhoto(
       }
     }
   }
+  // Blue sky in the top third (facade, street, view): the free page prefers an interior to show the retouch.
+  let sky = 0;
+  const skyRows = Math.max(1, Math.floor(h / 3));
+  for (let i = 0; i < w * skyRows; i++) {
+    const r = src[i * 3], g = src[i * 3 + 1], b = src[i * 3 + 2];
+    if (b > r + 18 && b >= g - 4 && luma(r, g, b) > 95) sky++;
+  }
+  const skyShare = sky / (w * skyRows);
   const lo = percentile(hist, n, 0.004);
   // White point from the 99.9th percentile: stretching to a lower one would burn the brightest surfaces.
   const hi = percentile(hist, n, 0.999);
@@ -535,6 +545,7 @@ export async function enhancePhoto(
       castAfter: Math.round(sOut.cast * 10) / 10,
       detailBefore: Math.round(sIn.detail * 100) / 100,
       detailAfter: Math.round(sOut.detail * 100) / 100,
+      skyShare: Math.round(skyShare * 1000) / 1000,
     },
     changed,
     impact,

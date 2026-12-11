@@ -29,6 +29,7 @@ export function Header() {
   const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
   const fromPortfolio = Boolean(pathname?.startsWith("/result/")) && new URLSearchParams(search).get("from") === "logements";
   const onPortfolio = (pathname?.startsWith("/espace/logements") ?? false) || fromPortfolio;
+  const onResult = pathname?.startsWith("/result/") ?? false;
   const [scrolled, setScrolled] = useState(false);
   // A locked transformation result sets this: "Récupérer mon annonce" (its own paywall) instead of starting a
   // new analysis. null on every other page: the usual "Tester mon annonce".
@@ -61,7 +62,19 @@ export function Header() {
       ];
 
   return (
-    <header className="sticky top-[max(0.75rem,env(safe-area-inset-top))] z-40 px-4 max-[374px]:px-3 sm:top-4 sm:px-5">
+    <header
+      className={cn(
+        "sticky z-40 px-4 max-[374px]:px-3 sm:px-5",
+        // Result pages (long, photo-heavy): once scrolled, an opaque band from the very top of the screen to under the
+        // pill, so nothing scrolls visibly above or around the header (phones and desktop). Other pages unchanged.
+        onResult
+          ? cn(
+              "top-0 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 transition-colors duration-300 sm:pt-4",
+              scrolled ? "bg-background/95 backdrop-blur-xl" : "bg-transparent"
+            )
+          : "top-[max(0.75rem,env(safe-area-inset-top))] sm:top-4"
+      )}
+    >
       {/* Below 375px (iPhone SE 1st gen, small Androids at 320-360px) the logo and the CTA are
           tightened so they sit side by side without overlapping. */}
       <div

@@ -52,7 +52,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!analysis) return new NextResponse(null, { status: 404 });
   const access = await getAccessForEmail(analysis.email);
   if (!(analysis.is_unlocked || access.unlimited !== null)) {
-    return NextResponse.json({ error: "Les photos retouchées en haute qualité font partie du rapport complet." }, { status: 403 });
+    return NextResponse.json({ error: "Les photos retouchées à télécharger font partie de l'annonce complète." }, { status: 403 });
   }
 
   const raw = (analysis.result ?? {}) as unknown as Record<string, unknown>;

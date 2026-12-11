@@ -99,7 +99,7 @@ export interface Transformation {
     descriptionToFill: string[];
     /** Facts in the rewritten description that neither the listing nor its photos back ("piscine", "surface"...): to check before publishing. Locked: []. */
     descriptionToCheck: string[];
-    /** Locked page: after.gallery is the new cover, then the other photos in their CURRENT order (the full order is paid). */
+    /** Locked page: after.gallery is the new cover only; the order of the other photos is part of the paid listing. */
     orderLocked: boolean;
   };
   /** The current title already reads well: the report keeps it. */
@@ -197,6 +197,16 @@ export function titleOpening(title: string): string | null {
   return words.slice(0, keep).join(" ").replace(/[\s,;:–-]+$/, "");
 }
 
+/**
+ * A sentence that designates a photo by its place or number in the CURRENT
+ * gallery ("La dernière photo montre…", "photo n°3", "ta couverture
+ * actuelle"). True on the report's own wording, which always describes the
+ * listing as it is.
+ */
+export function mentionsPhotoPlace(text: string): boolean {
+  return /\b(derni[eè]re|premi[eè]re|deuxi[eè]me|troisi[eè]me|quatri[eè]me|cinqui[eè]me|seconde)s?\s+photos?\b|\bphotos?\s+(n°\s*)?\d|\bcouverture actuelle\b/i.test(text);
+}
+
 const num = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : null;
 
@@ -263,14 +273,15 @@ export function buildTransformation(
   const recommendedGallery = order.map(photo).filter((p): p is TxPhoto => p !== null);
   const beforeCover = currentGallery[0] ?? null;
   const afterCover = recommendedGallery[0] ?? beforeCover;
-  // Locked page (owner's brief 2026-12-11): the new cover is shown, the exact
-  // order of the other photos is part of the paid listing -- they stay in
-  // their current order. The host's own photos are never blurred.
-  const afterGallery =
-    locked && afterCover ? [afterCover, ...currentGallery.filter((p) => p.n !== afterCover.n)] : recommendedGallery;
   const coverChanged = Boolean(beforeCover && afterCover && afterCover.n !== beforeCover.n);
   const orderChanged =
     recommendedGallery.length > 1 && recommendedGallery.some((p, i) => currentGallery[i]?.n !== p.n);
+  // Locked page (owner's briefs 2026-12-11): the new cover is shown free, the
+  // order of the other photos is part of the paid listing. Not even a stand-in
+  // order travels to the page (it could be read as the new one, or put next
+  // to the paid one): the optimised gallery is the cover alone, the rest is a
+  // locked panel. The host's own photos are never blurred.
+  const afterGallery = locked && orderChanged && afterCover ? [afterCover] : recommendedGallery;
 
   // ---- Evidence for "nothing invented": the host's own title and description, the listing facts, and what was
   // seen on the photos (never the model's suggestions).
@@ -389,9 +400,11 @@ export function buildTransformation(
     rating: ok((raw.listing_facts as Record<string, unknown> | undefined)?.rating),
   };
 
+  // Shown on the OPTIMISED listing: a strength that points at a photo by its place ("la dernière photo", "photo 3")
+  // describes the current gallery and reads wrong once the photos moved -- left to the diagnostic.
   const highlights = (Array.isArray(raw.strengths) ? (raw.strengths as Record<string, unknown>[]) : [])
     .map((s) => ok(s?.title))
-    .filter((t): t is string => t !== null && t.length <= 70)
+    .filter((t): t is string => t !== null && t.length <= 70 && !mentionsPhotoPlace(t))
     .slice(0, MAX_HIGHLIGHTS);
 
   const galleryTotal = typeof coverage?.galleryTotal === "number" ? coverage.galleryTotal : null;
@@ -441,4 +454,29 @@ export function transformationUnlockLines(tx: Transformation, weaknessCount: num
   const diag = [weaknessCount > 0 ? `${weaknessCount} point${weaknessCount > 1 ? "s" : ""} et leurs solutions` : null, tx.actionCount > 0 ? `un plan d'action en ${tx.actionCount} étapes` : null].filter(Boolean);
   lines.push(diag.length ? `Ton diagnostic complet : ${diag.join(", ")}` : "Ton diagnostic complet");
   return lines;
+}
+
+/**
+ * One line under the first purchase button: what the paid listing holds, from the changes this report really has
+ * ("Photos retouchées, nouveau titre, description complète et nouvel ordre des photos.").
+ */
+export function txUnlockSummary(tx: Transformation, studio: boolean): string {
+  const has = (k: TxChangeKind) => tx.changes.some((c) => c.kind === k);
+  const parts = [
+    studio && tx.photosAnalysed > 0 ? "photos retouchées" : null,
+    has("title") ? "nouveau titre" : null,
+    has("description") ? "description complète" : null,
+    has("order") ? "nouvel ordre des photos" : has("cover") ? "nouvelle couverture" : null,
+  ].filter((p): p is string => p !== null);
+  if (parts.length === 0) return "Tous les éléments de ton annonce, prêts à publier.";
+  const text = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} et ${parts[parts.length - 1]}`;
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}, prêts à publier.`;
+}
+
+/**
+ * The disclaimer stored with older reports reads "GuestMirror est une estimation…": it is the SCORE that is an
+ * estimate. Fixed at display time (stored reports are never rewritten).
+ */
+export function disclaimerText(stored: string): string {
+  return stored.replace(/^(GuestMirror) est une estimation/, "Le score $1 est une estimation");
 }

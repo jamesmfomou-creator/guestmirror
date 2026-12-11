@@ -337,7 +337,7 @@ CE QUE TU N'ES PAS : tu n'es pas un outil de SEO Airbnb, ni un expert de l'algor
 // reproduce it verbatim) -- generating it via the model added output
 // tokens for zero benefit and a small risk of paraphrase drift. Set here
 // instead, byte-for-byte guaranteed correct every time.
-export const DISCLAIMER = `${BRAND_NAME} est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.`;
+export const DISCLAIMER = `Le score ${BRAND_NAME} est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.`;
 
 export const RESULT_SCHEMA = {
   type: "object",

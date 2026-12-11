@@ -36,7 +36,9 @@ export function DiagnosticDetails({
           <span id="tx-diag" className="block font-display text-[20px] font-semibold tracking-tight text-foreground">
             Pourquoi ces changements : le diagnostic
           </span>
-          <span className="mt-1 block text-[14px] text-muted">Score actuel de ton annonce : {score}/100, critère par critère.</span>
+          <span className="mt-1 block text-[14px] text-muted">
+            Établi sur ton annonce actuelle ({score}/100), critère par critère. Les numéros de photos suivent leur ordre actuel.
+          </span>
         </span>
         <ChevronDown size={20} className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
       </button>

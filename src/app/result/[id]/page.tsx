@@ -54,7 +54,7 @@ import { ProReportHeader } from "@/components/result/ProReportHeader";
 import { reportPlatform } from "@/lib/platformCriteria";
 import { getProperty } from "@/lib/b2b/store";
 import { resultExperience } from "@/lib/resultExperience";
-import { buildTransformation, transformationUnlockLines } from "@/lib/transformation";
+import { buildTransformation, disclaimerText, transformationUnlockLines, txUnlockSummary } from "@/lib/transformation";
 import { TransformationExperience } from "@/components/transformation/TransformationExperience";
 import { TransformationPaywall } from "@/components/transformation/TransformationPaywall";
 import { DiagnosticDetails } from "@/components/transformation/DiagnosticDetails";
@@ -360,21 +360,10 @@ export default async function ResultPage({
             canUnlock={!unlocked && !creditUsable}
             studio={studio}
             unlockPrice={formatEur(OFFERS.one_time.amountEur)}
+            // Today's score of the listing as it is, at the top (owner's brief 2026-12-11): never a projected one.
+            score={incomplete ? null : { value: analysis.overall_score, attention: freeReveal?.weaknessCount ?? null }}
+            unlockStrip={!unlocked && !creditUsable ? { summary: txUnlockSummary(tx, studio), inputMethod: resultInputMethod } : null}
           />
-          {/* Locked: a compact reminder of the current score and the main issue, right before the paywall
-              (the full diagnostic stays below, folded). The score is today's: never a projected one. */}
-          {!unlocked && !creditUsable && freeReveal && (
-            <div className="mx-auto mt-10 flex max-w-3xl items-center gap-4 rounded-[22px] border border-border bg-card px-5 py-4 sm:px-6">
-              <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full border-[3px] border-score-low/70 font-display text-[17px] font-semibold leading-none text-foreground">
-                {analysis.overall_score}
-                <span className="text-[9.5px] font-normal text-muted">/100</span>
-              </span>
-              <span className="min-w-0 text-[14px] leading-snug text-muted">
-                <span className="block font-semibold text-foreground">Score actuel de ton annonce</span>
-                {freeReveal.insight ? <>Point principal : « {freeReveal.insight.title} »</> : `${freeReveal.weaknessCount} points méritent ton attention.`}
-              </span>
-            </div>
-          )}
           {!unlocked && !creditUsable && (
             <TransformationPaywall analysisId={id} lines={txLines} canceled={sp.canceled === "1"} inputMethod={resultInputMethod} />
           )}
@@ -439,7 +428,7 @@ export default async function ResultPage({
             />
           )}
           <p className="mx-auto mt-10 max-w-xl text-center text-xs leading-relaxed text-muted-2">
-            {analysis.result.disclaimer}
+            {disclaimerText(analysis.result.disclaimer)}
           </p>
           <ShareCardVerdict score={analysis.overall_score} />
         </>
@@ -571,7 +560,7 @@ export default async function ResultPage({
 
       {unlocked && (
         <p className="mx-auto mt-14 max-w-xl text-center text-xs leading-relaxed text-muted-2">
-          {analysis.result.disclaimer}
+          {disclaimerText(analysis.result.disclaimer)}
         </p>
       )}
     </div>

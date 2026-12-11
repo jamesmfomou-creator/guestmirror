@@ -87,7 +87,9 @@ export function PhotoStudio({
   /** Price of the purchase, for the secondary button ("7,90 €"). */
   unlockLabel?: string;
 }) {
-  const photos = tx.after.gallery;
+  // Every analysed photo. Locked report with a new order: in their CURRENT order (the new order is paid; the
+  // optimised gallery itself only carries the new cover).
+  const photos = tx.after.orderLocked ? tx.before.gallery : tx.after.gallery;
   const locked = tx.locked;
   const ref = useInViewOnce<HTMLElement>(() => track("photo_studio_viewed", { analysisId, photos: photos.length, locked }), 0.25);
   // What the studio did to each photo (measured server-side on the pixels), keyed by photo number.
@@ -145,7 +147,7 @@ export function PhotoStudio({
   const count = allIn ? retouched : null;
 
   return (
-    <section ref={ref} className="mx-auto mt-10 max-w-5xl sm:mt-14" aria-labelledby="studio-heading">
+    <section ref={ref} id="tx-studio" className="mx-auto mt-10 max-w-5xl scroll-mt-24 sm:mt-14" aria-labelledby="studio-heading">
       <div className="mx-auto max-w-3xl">
         <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.12em] text-accent-hover">
           <Sparkles size={14} /> Studio photo
@@ -251,7 +253,7 @@ export function PhotoStudio({
             </div>
             <p className="mt-3 text-[13.5px] leading-snug text-muted">
               {allIn && retouched > 0
-                ? `${retouched} photo${retouched > 1 ? "s" : ""} retouchée${retouched > 1 ? "s" : ""} au total. Les versions en haute qualité sont dans ton annonce complète.`
+                ? `${retouched} photo${retouched > 1 ? "s" : ""} retouchée${retouched > 1 ? "s" : ""} au total. Toutes les versions retouchées, à télécharger, sont dans ton annonce complète.`
                 : "Les versions retouchées de tes autres photos sont dans ton annonce complète."}
             </p>
             {onUnlock && unlockLabel && (
@@ -264,7 +266,7 @@ export function PhotoStudio({
                 className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-foreground/15 bg-background px-5 py-3 text-[14.5px] font-semibold text-foreground hover:border-foreground/40 sm:w-auto"
               >
                 <span>
-                  {count !== null && count > 0 ? `Récupérer mes ${count > 1 ? `${count} photos retouchées` : "photo retouchée"}` : "Récupérer mes photos retouchées"}{" "}
+                  {count === 1 ? "Récupérer ma photo retouchée" : count !== null && count > 1 ? `Récupérer mes ${count} photos retouchées` : "Récupérer mes photos retouchées"}{" "}
                   <span className="whitespace-nowrap">— {unlockLabel}</span>
                 </span>
               </button>

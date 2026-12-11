@@ -38,10 +38,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       // The paid file: best JPEG quality and full colour resolution (4:4:4), at the stored photo's own size.
       return enhancePhoto(bytes, full ? { maxDimension: max, quality: 92, fullChroma: true } : { maxDimension: max });
     });
-  const showcase = () =>
-    showcasePhotoNumber((analysis.result as unknown as { recommended_photo_order?: unknown }).recommended_photo_order, analysis.images, (k) =>
-      compute(k, STUDIO_SMALL_MAX)
-    );
+  const report = analysis.result as unknown as { recommended_photo_order?: unknown; photo_analysis?: unknown };
+  // What the report says about photo k (to tell a facade from a living room); used to choose, never shown.
+  const wordsAbout = (k: number) => {
+    const list = Array.isArray(report.photo_analysis) ? (report.photo_analysis as Record<string, unknown>[]) : [];
+    const p = list.find((x) => x?.image_index === k);
+    if (!p) return "";
+    // Strengths and weaknesses describe the photo itself (the advice often talks about the other photos).
+    const texts = [...(Array.isArray(p.strengths) ? p.strengths : []), ...(Array.isArray(p.weaknesses) ? p.weaknesses : [])];
+    return texts.filter((t): t is string => typeof t === "string").join(" ");
+  };
+  let showcaseCache: Promise<number | null> | null = null;
+  const showcase = () => (showcaseCache ??= showcasePhotoNumber(report.recommended_photo_order, analysis.images, (k) => compute(k, STUDIO_SMALL_MAX), wordsAbout));
   let unlockedCache: boolean | null = null;
   const isUnlocked = async () => {
     if (unlockedCache === null) {
@@ -63,7 +71,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const wantsFull = sp.get("size") === "full" || sp.get("download") === "1";
   const wantsSmall = !wantsFull && sp.get("size") === "small";
   if (wantsFull && !(await isUnlocked())) {
-    return NextResponse.json({ error: "Les photos retouchées en haute qualité font partie de l'annonce complète." }, { status: 403, headers: NO_STORE });
+    return NextResponse.json({ error: "Les photos retouchées à télécharger font partie de l'annonce complète." }, { status: 403, headers: NO_STORE });
   }
   // Screen-size preview of a locked report: its showcase photo only (measurements, ?meta=1, are not pixels).
   if (!wantsFull && !wantsSmall && sp.get("meta") !== "1" && !(await isUnlocked()) && (await showcase()) !== n) {

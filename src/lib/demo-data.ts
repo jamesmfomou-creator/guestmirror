@@ -210,7 +210,7 @@ export const DEMO_RESULT: AnalysisResult = {
     "Ranger les surfaces visibles avant de reprendre les photos identifiées comme encombrées",
   ],
   disclaimer:
-    `${BRAND_NAME} est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.`,
+    `Le score ${BRAND_NAME} est une estimation produite à partir des éléments visibles de l'annonce. Il ne prédit ni ne garantit les clics ou les réservations.`,
 };
 
 export const DEMO_RESULT_AFTER: AnalysisResult = {

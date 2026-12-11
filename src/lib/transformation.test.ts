@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_RESULT } from "./demo-data";
 import type { AnalysisResult } from "./types";
-import { buildTransformation, LOCKED_DESCRIPTION_MAX, normalizedOrder, titleOpening } from "./transformation";
+import { buildTransformation, disclaimerText, LOCKED_DESCRIPTION_MAX, mentionsPhotoPlace, normalizedOrder, titleOpening, txUnlockSummary } from "./transformation";
 
 const IMAGES = ["https://x/1.jpg", "https://x/2.jpg", "https://x/3.jpg", "https://x/4.jpg", "https://x/5.jpg"];
 const base = (over: Partial<AnalysisResult> & Record<string, unknown> = {}): AnalysisResult =>
@@ -77,10 +77,12 @@ describe("buildTransformation — locked report (free page boundary)", () => {
     expect(payload).not.toContain(full);
   });
 
-  it("the new cover is shown, not the full order; never the paid photo verdicts", () => {
+  it("the new cover is shown, no order at all for the other photos; never the paid photo verdicts", () => {
     const cover = r.recommended_photo_order[0];
-    expect(t.after.gallery.map((p) => p.n)).toEqual([cover, ...[1, 2, 3, 4, 5].filter((n) => n !== cover)]);
+    expect(t.after.gallery.map((p) => p.n)).toEqual([cover]);
+    expect(t.after.cover?.n).toBe(cover);
     expect(t.after.orderLocked).toBe(true);
+    expect(JSON.stringify(t)).not.toContain(JSON.stringify(r.recommended_photo_order));
     for (const p of t.after.gallery) {
       expect(p.score).toBeNull();
       expect(p.note).toBeNull();
@@ -110,6 +112,21 @@ describe("buildTransformation — locked report (free page boundary)", () => {
 });
 
 describe("buildTransformation — edge cases", () => {
+  it("a strength that points at a photo by its place is not shown on the optimised listing", () => {
+    const t = buildTransformation(
+      base({ strengths: [{ title: "La dernière photo montre un intérieur lumineux", explanation: "x" }, { title: "Terrasse avec vue dégagée", explanation: "y" }] }),
+      IMAGES,
+      { locked: true }
+    )!;
+    expect(t.highlights).toEqual(["Terrasse avec vue dégagée"]);
+  });
+
+  it("mentionsPhotoPlace: places and numbers of the current gallery", () => {
+    for (const s of ["La dernière photo montre un intérieur lumineux", "La première photo est sombre", "photo n°3 floue", "Photos 4 et 5 redondantes", "ta couverture actuelle"])
+      expect(mentionsPhotoPlace(s)).toBe(true);
+    for (const s of ["Intérieur lumineux", "Belles photos du salon", "Terrasse avec vue"]) expect(mentionsPhotoPlace(s)).toBe(false);
+  });
+
   it("nothing to transform: null (the page keeps the classic result)", () => {
     const r = base({
       recommended_photo_order: [1, 2, 3, 4, 5],
@@ -289,5 +306,19 @@ describe("titleOpening (locked page)", () => {
     expect(titleOpening("Appartement cosy, rue piétonne du centre de Paris")).toBe("Appartement cosy, rue piétonne du");
     expect(titleOpening("Studio lumineux Lille")).toBe("Studio lumineux");
     expect(titleOpening("Studio Lille")).toBeNull();
+  });
+});
+
+describe("txUnlockSummary / disclaimerText", () => {
+  it("says only what this report holds", () => {
+    const t = buildTransformation(DEMO_RESULT as unknown as AnalysisResult, IMAGES, { locked: true })!;
+    const s = txUnlockSummary(t, true);
+    expect(s.startsWith("Photos retouchées")).toBe(true);
+    expect(s.endsWith(", prêts à publier.")).toBe(true);
+    expect(txUnlockSummary(t, false).startsWith("Photos")).toBe(false);
+  });
+  it("the score is the estimate", () => {
+    expect(disclaimerText("GuestMirror est une estimation produite à partir…")).toBe("Le score GuestMirror est une estimation produite à partir…");
+    expect(disclaimerText("Le score GuestMirror est une estimation")).toBe("Le score GuestMirror est une estimation");
   });
 });
