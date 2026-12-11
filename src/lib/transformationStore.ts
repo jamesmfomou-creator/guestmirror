@@ -12,6 +12,8 @@ import { useSyncExternalStore } from "react";
 
 export interface HeaderAction {
   label: string;
+  /** Narrow phones (< 390 px): a shorter label, so the button stays inside the header. */
+  shortLabel?: string;
   onClick: () => void;
 }
 export interface StudioCounts {

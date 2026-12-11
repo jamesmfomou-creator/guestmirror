@@ -115,10 +115,17 @@ export function Header() {
             <button
               type="button"
               onClick={resultAction.onClick}
-              className="btn-ink group ml-2 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-[13.5px] font-medium transition-colors max-sm:py-2 max-[374px]:ml-0 max-[374px]:px-3 max-[374px]:text-[12.5px]"
+              className="btn-ink group ml-2 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-[13.5px] font-medium transition-colors max-sm:ml-1 max-sm:px-3.5 max-sm:py-2 max-sm:text-[13px] max-[374px]:ml-0 max-[374px]:px-3 max-[374px]:text-[12.5px]"
               data-header-result-cta
             >
-              {resultAction.label}
+              {resultAction.shortLabel ? (
+                <>
+                  <span className="max-[389px]:hidden">{resultAction.label}</span>
+                  <span className="hidden max-[389px]:inline">{resultAction.shortLabel}</span>
+                </>
+              ) : (
+                resultAction.label
+              )}
               <ArrowRight size={14} className="transition-transform duration-300 group-hover:translate-x-0.5 max-[374px]:hidden" />
             </button>
           ) : (

@@ -253,6 +253,7 @@ export function TransformationExperience({
     if (!canUnlock) return;
     setHeaderAction({
       label: "Récupérer mon annonce",
+      shortLabel: "Récupérer",
       onClick: () => {
         track("transformation_unlock_clicked", { analysisId, from: "header" });
         scrollToUnlock();
