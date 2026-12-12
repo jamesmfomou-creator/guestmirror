@@ -477,8 +477,7 @@ a:focus-visible .gm-ticker {
 .htx-slider { --htx-pos: 50%; animation: htx-slide 3.2s cubic-bezier(0.65, 0, 0.35, 1) 0.6s backwards; }
 .htx-slider[data-manual] { animation: none; }
 .htx-after-layer { clip-path: inset(0 0 0 var(--htx-pos)); }
-.htx-divider { left: var(--htx-pos); }
-.htx-handle { left: var(--htx-pos); }
+.htx-track { transform: translateX(var(--htx-pos)); will-change: transform; }
 .htx-before { animation: htx-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards; }
 .htx-after { animation: htx-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards; }
 .htx-arrow { animation: htx-pop 0.45s ease-out 0.9s backwards; }
