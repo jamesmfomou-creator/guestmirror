@@ -14,22 +14,16 @@ import { useReducedMotion } from "framer-motion";
 //    it disappears the moment the analysis is done.
 
 export const VALUE_MESSAGES = [
-  {
-    title: "Première impression",
-    text: "Nous examinons si ta présentation permet aux voyageurs de comprendre rapidement ce qui rend ton logement intéressant.",
-  },
-  { title: "Photos", text: "Nous regardons comment tes photos mettent en valeur les points forts de ton logement." },
-  { title: "Titre et description", text: "Nous vérifions si tes textes rendent les atouts de ton annonce suffisamment clairs." },
-  { title: "Points de friction", text: "Nous recherchons les éléments qui pourraient faire hésiter un voyageur." },
-  {
-    title: "Plan d'amélioration",
-    text: "Ton rapport permettra de retrouver les corrections et les actions prioritaires identifiées.",
-  },
+  { title: "Photos", text: "L'ordre de tes photos et leur retouche, pour mettre en avant les points forts de ton logement." },
+  { title: "Titre", text: "Un titre qui dit clairement ce qui rend ton logement intéressant, dans la limite d'Airbnb." },
+  { title: "Description", text: "Une description réécrite, claire et fidèle à ton logement, prête à copier dans Airbnb." },
+  { title: "Première impression", text: "Une annonce que les voyageurs comprennent en quelques secondes." },
+  { title: "Points de friction", text: "Les éléments qui pourraient faire hésiter un voyageur, pour les lever." },
 ] as const;
 
 const ROTATE_MS = 6500;
 
-export function AnalysisValueMessages({ className = "" }: { className?: string }) {
+export function AnalysisValueMessages({ className = "", wide = false }: { className?: string; wide?: boolean }) {
   const reduceMotion = useReducedMotion() ?? false;
   const [index, setIndex] = useState(0);
 
@@ -41,10 +35,10 @@ export function AnalysisValueMessages({ className = "" }: { className?: string }
   const m = VALUE_MESSAGES[index];
   return (
     <section
-      aria-label="Ce que GuestMirror examine dans ton annonce"
-      className={`w-full max-w-sm rounded-[var(--radius-lg)] border border-border bg-card/80 px-4 py-4 text-left ${className}`}
+      aria-label="Ce que GuestMirror optimise dans ton annonce"
+      className={`w-full ${wide ? "p-5 sm:p-6" : "max-w-sm px-4 py-4"} rounded-[var(--radius-lg)] border border-border bg-card/80 text-left ${className}`}
     >
-      <p className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-2">Ce que GuestMirror examine</p>
+      <p className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-2">Ce que GuestMirror optimise</p>
       {/* Fixed height for the longest message: no layout jump when it changes. */}
       <div className="mt-2 min-h-[5.5rem]">
         <p key={index} className={`${reduceMotion ? "" : "animate-fade-up"}`}>

@@ -1182,7 +1182,15 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
     );
 
   return (
-    <div className={step === "analyzing" ? "mx-auto max-w-lg px-5 py-12 sm:py-16" : "relative isolate"}>
+    <div
+      className={
+        step === "analyzing"
+          ? loaderVariant === "immersive" || bg
+            ? "mx-auto max-w-[70rem] px-4 py-6 sm:px-6 sm:py-10 lg:py-12"
+            : "mx-auto max-w-lg px-5 py-12 sm:py-16"
+          : "relative isolate"
+      }
+    >
       {step !== "analyzing" && (
         <>
           <div aria-hidden className="hero-grid pointer-events-none absolute inset-x-0 -top-24 -z-10 h-[620px]" />
@@ -1299,18 +1307,18 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
             )}
             {readyResult && !apiError && (
               <div role="status" aria-live="polite" className="animate-fade-up mt-4 rounded-[var(--radius-lg)] border border-accent/30 bg-accent-soft px-4 py-4 text-left">
-                <p className="text-[15px] font-semibold text-foreground">Ton diagnostic est prêt</p>
+                <p className="text-[15px] font-semibold text-foreground">Ton annonce optimisée est prête !</p>
                 <p className="mt-1 text-[13px] text-muted">
                   {questionPhase === "done"
-                    ? "Tu peux le consulter maintenant."
-                    : "Tu peux le voir maintenant, ou finir la question : ta réponse sera appliquée à ton rapport."}
+                    ? "Tu peux la découvrir maintenant."
+                    : "Tu peux la découvrir maintenant, ou finir la question : ta réponse sera prise en compte."}
                 </p>
                 <button
                   type="button"
                   onClick={openReadyResult}
                   className="btn-sheen mt-3 inline-flex w-full items-center justify-center rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
                 >
-                  Voir mon diagnostic →
+                  Découvrir mon annonce optimisée →
                 </button>
               </div>
             )}
@@ -1318,7 +1326,7 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
           <div className="mt-8 lg:mt-0">
             {apiError && (
               <div role="alert" className="mb-8 rounded-[var(--radius-lg)] border border-score-low/25 bg-score-low/[0.06] px-4 py-4 text-left">
-                <p className="text-[15px] font-semibold text-foreground">L&apos;analyse n&apos;a pas pu être terminée.</p>
+                <p className="text-[15px] font-semibold text-foreground">La transformation n&apos;a pas pu être terminée.</p>
                 <p className="mt-1 text-[13.5px] text-muted">{apiError}</p>
                 <p className="mt-1 text-[13px] text-muted-2">Tes réponses sont conservées.</p>
                 {networkLimit && <div className="mt-3">{networkLimitVerify}</div>}
@@ -1358,7 +1366,7 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
               />
             )}
             {questionPhase === "done" && !apiError && !readyResult && (
-              <p className="text-sm text-muted">Merci ! On termine ton analyse…</p>
+              <p className="text-sm text-muted">Merci ! On termine ton annonce optimisée…</p>
             )}
           </div>
         </div>

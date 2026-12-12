@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, Home, Loader2 } from "lucide-react";
+import { ArrowRight, Check, Home, Loader2, Sparkles } from "lucide-react";
 import { BRAND_NAME } from "@/lib/brand";
 import { AnalysisValueMessages } from "./AnalysisValueMessages";
 import { BenefitBubbles } from "./BenefitBubbles";
@@ -179,9 +179,16 @@ export function AnalysisImmersive({
   }, [done, elapsedMs, onFinalizing]);
 
   // ---- Real completion: short success beat, then hand off -----------------
+  // The reveal's button hands off at once; otherwise the same short beat as before (no added wait).
+  const handedOff = useRef(false);
+  const handOff = () => {
+    if (handedOff.current) return;
+    handedOff.current = true;
+    onTransitionEnd?.();
+  };
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => onTransitionEnd?.(), reduceMotion ? SUCCESS_BEAT_REDUCED_MS : SUCCESS_BEAT_MS);
+    const t = setTimeout(handOff, reduceMotion ? SUCCESS_BEAT_REDUCED_MS : SUCCESS_BEAT_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
@@ -191,33 +198,111 @@ export function AnalysisImmersive({
   if (preview.status === "idle") {
     steps.push({ label: "Captures prêtes", status: "done" });
   } else if (preview.status === "ready") {
-    steps.push({ label: "Informations de l'annonce récupérées", status: "done" });
+    steps.push({ label: "Annonce récupérée", status: "done" });
   } else {
-    steps.push({ label: "Récupération des informations de l'annonce", status: done ? "done" : "active" });
+    steps.push({ label: "Récupération de ton annonce", status: done ? "done" : "active" });
   }
   if (photos.length > 0) {
     const anyLoaded = Object.keys(loadedKeys).length > 0;
     steps.push({ label: anyLoaded ? "Photos chargées" : "Chargement des photos", status: anyLoaded || done ? "done" : "active" });
   }
-  steps.push({ label: "Examen du titre et de la description", status: done ? "done" : "active" });
-  steps.push({ label: "Analyse IA", status: done ? "done" : "active" });
-  steps.push({ label: "Préparation du diagnostic", status: done ? "done" : "pending" });
+  // One AI request writes the new title, the new description and the photo order: these stay "en cours" together
+  // until it really ends (no intermediate progress exists).
+  steps.push({ label: "Optimisation du titre", status: done ? "done" : "active" });
+  steps.push({ label: "Réécriture de la description", status: done ? "done" : "active" });
+  steps.push({ label: "Choix de l'ordre des photos", status: done ? "done" : "active" });
+  steps.push({ label: "Préparation de ton annonce optimisée", status: done ? "done" : "pending" });
+  // The bar shows the share of steps really finished -- never a time-based estimate.
+  const progress = steps.filter((x) => x.status === "done").length / steps.length;
 
   const showReassurance = !done && elapsedMs >= REASSURANCE_AT_MS;
+
+  if (!embedded) {
+    return (
+      <div className="animate-fade-up mx-auto w-full max-w-[68rem]">
+        <div className="mx-auto max-w-2xl text-center">
+          <h1 className="text-balance text-[1.6rem] leading-tight font-semibold tracking-tight text-foreground sm:text-[2.15rem]">
+            {done ? "Ton annonce optimisée est prête !" : `${BRAND_NAME} transforme ton annonce…`}
+          </h1>
+          <p className="mt-2 text-[14.5px] text-muted sm:text-base">
+            {done ? "Découvre la nouvelle version de ton annonce Airbnb." : "Nous préparons une version optimisée de ton annonce Airbnb."}
+          </p>
+          {/* An honest expectation instead of a time-based percentage: measured runs take about a minute. */}
+          {!done && <p className="mt-1 text-[13px] text-muted-2">Cela prend environ une minute.</p>}
+        </div>
+
+        <ProgressBar value={done ? 1 : progress} running={!done} reduceMotion={reduceMotion} />
+
+        {/* Photos load once here, hidden, so a broken frame never shows. */}
+        <div className="hidden" aria-hidden>
+          {photos
+            .filter((p) => failures[p.key] !== "dead")
+            .map((p) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={`${p.key}-${srcOf(p)}`} src={srcOf(p)} alt="" referrerPolicy="no-referrer" onLoad={() => handlePhotoLoad(p)} onError={() => handlePhotoError(p)} />
+            ))}
+        </div>
+
+        {done ? (
+          <Reveal photo={livePhotos[0] ? srcOf(livePhotos[0]) : null} title={title} reduceMotion={reduceMotion} onOpen={handOff} />
+        ) : (
+          <div className="mt-5 grid gap-4 sm:mt-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-6">
+            <ListingPanel
+              livePhotos={livePhotos}
+              srcOf={srcOf}
+              title={title}
+              fetching={fetching || (preview.status === "loading" && livePhotos.length === 0)}
+              photosPending={photos.length > 0 && livePhotos.length === 0 && !allPhotosFailed}
+              unavailable={(preview.status === "unavailable" && photos.length === 0) || allPhotosFailed}
+              fromScreenshots={preview.status === "idle"}
+              reduceMotion={reduceMotion}
+            />
+            <div className="flex flex-col gap-4">
+              <section className="rounded-[var(--radius-lg)] border border-border bg-card p-5 text-left shadow-[0_24px_50px_-40px_rgba(21,18,14,0.45)] sm:p-6">
+                <h2 className="text-[17px] font-semibold text-foreground sm:text-lg">Transformation en cours</h2>
+                <ol className="mt-4 space-y-3.5" aria-label="Étapes de la transformation">
+                  {steps.map((st) => (
+                    <li key={st.label} className="flex items-center gap-3 text-[14.5px]">
+                      <StepIcon status={st.status} />
+                      <span className={st.status === "pending" ? "text-muted-2" : "text-foreground"}>{st.label}</span>
+                      {st.status === "active" && <span className="ml-auto text-xs text-muted">en cours</span>}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <AnalysisValueMessages wide />
+            </div>
+          </div>
+        )}
+
+        {!done && (
+          <div className="mt-4 flex flex-col items-center gap-1.5 rounded-[var(--radius-lg)] bg-accent-soft px-5 py-4 text-center sm:mt-6 sm:flex-row sm:justify-center sm:gap-2.5">
+            <Sparkles aria-hidden size={18} className="shrink-0 text-accent" />
+            <p className="text-[14.5px] font-semibold text-foreground sm:text-base">Ton logement reste le même. Ton annonce devient plus attractive.</p>
+          </div>
+        )}
+        {showReassurance && (
+          <p className="animate-fade-up mx-auto mt-3 max-w-sm text-center text-sm text-muted-2" role="status">
+            La transformation prend un peu plus de temps que d&apos;habitude, mais elle est toujours en cours.
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={`animate-fade-up flex flex-col items-center text-center ${embedded ? "" : "min-h-[70vh] pt-2"}`}>
       {embedded ? (
         <p className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          {BRAND_NAME} analyse ton annonce…
+          {BRAND_NAME} transforme ton annonce…
         </p>
       ) : (
         <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          {BRAND_NAME} analyse ton annonce…
+          {BRAND_NAME} transforme ton annonce…
         </h1>
       )}
       <p className="mt-2 max-w-sm text-sm text-muted sm:text-base">
-        Découvre comment ton annonce se présente aux voyageurs.
+        Nous préparons une version optimisée de ton annonce Airbnb.
       </p>
       {/* An honest expectation instead of a progress percentage: measured
           analyses take about a minute (server total ~56-61 s). */}
@@ -228,7 +313,7 @@ export function AnalysisImmersive({
           <SuccessBeat
             photo={livePhotos[0] ? srcOf(livePhotos[0]) : null}
             reduceMotion={reduceMotion}
-            label={embedded ? "Analyse terminée." : "Ton diagnostic est prêt."}
+            label="Ton annonce optimisée est prête !"
           />
         ) : (
           // Benefit reminders above / below the card while the analysis runs
@@ -257,7 +342,7 @@ export function AnalysisImmersive({
         )}
       </div>
 
-      <ol className={`${done ? "mt-7" : "mt-3"} w-full max-w-sm space-y-2 text-left`} aria-label="Étapes de l'analyse">
+      <ol className={`${done ? "mt-7" : "mt-3"} w-full max-w-sm space-y-2 text-left`} aria-label="Étapes de la transformation">
         {steps.map((s) => (
           <li key={s.label} className="flex items-center gap-3 text-sm">
             <StepIcon status={s.status} />
@@ -275,7 +360,7 @@ export function AnalysisImmersive({
 
       {showReassurance && (
         <p className="animate-fade-up mt-6 max-w-xs text-sm text-muted-2" role="status">
-          Ton analyse prend un peu plus de temps que d&apos;habitude, mais elle est toujours en cours.
+          La transformation prend un peu plus de temps que d&apos;habitude, mais elle est toujours en cours.
         </p>
       )}
     </div>
@@ -394,7 +479,7 @@ function Stage({
         <motion.div key={stageKey} {...fade} transition={{ duration: reduceMotion ? 0.2 : 0.45 }}>
           {phase.kind === "photo" && galleryLive && (
             <div>
-              <PhaseLabel>Analyse des photos</PhaseLabel>
+              <PhaseLabel>Lecture de tes photos</PhaseLabel>
               <div className="relative mt-4 overflow-hidden rounded-[var(--radius-lg)] border border-border bg-background-alt shadow-[0_20px_50px_-28px_rgba(28,26,23,0.45)]">
                 <motion.img
                   src={srcOf(galleryLive)}
@@ -421,7 +506,7 @@ function Stage({
 
           {phase.kind === "title" && title && (
             <div>
-              <PhaseLabel>Analyse du titre en cours…</PhaseLabel>
+              <PhaseLabel>Lecture de ton titre…</PhaseLabel>
               <div className="card relative mt-4 overflow-hidden px-6 py-7 text-left">
                 {/* Reading sweep, drawn behind the text so it never washes it out. */}
                 {!reduceMotion && (
@@ -443,7 +528,7 @@ function Stage({
 
           {phase.kind === "description" && descriptionLines.length > 0 && (
             <div>
-              <PhaseLabel>Analyse de la description</PhaseLabel>
+              <PhaseLabel>Lecture de ta description</PhaseLabel>
               <div className="card mt-4 space-y-2 px-5 py-6 text-left">
                 <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-2">Extrait de ta description</p>
                 {descriptionLines.map((line, i) => (
@@ -580,7 +665,7 @@ function AiCard({
   }
   return (
     <div>
-      <PhaseLabel>Analyse IA en cours</PhaseLabel>
+      <PhaseLabel>Optimisation en cours</PhaseLabel>
       <div className="card relative mt-4 overflow-hidden p-4 text-left">
         <div className="flex gap-4">
           {livePhotos[0] && (
@@ -624,8 +709,8 @@ function AiCard({
       </div>
       <p className="mx-auto mt-4 max-w-sm text-sm text-muted">
         {fromScreenshots
-          ? "L'IA examine tes captures : tes photos, ton titre et ta description, tels qu'un voyageur les découvre."
-          : "L'IA examine tes photos, ton titre et ta description, tels qu'un voyageur les découvre."}
+          ? "GuestMirror lit tes captures, réécrit ton titre et ta description et choisit l'ordre de tes photos."
+          : "GuestMirror réécrit ton titre et ta description et choisit l'ordre de tes photos."}
       </p>
     </div>
   );
@@ -642,7 +727,7 @@ function NoListingCard({
 }) {
   return (
     <div>
-      <PhaseLabel>Analyse IA en cours</PhaseLabel>
+      <PhaseLabel>Optimisation en cours</PhaseLabel>
       <div className="card relative mt-4 flex h-44 items-center justify-center overflow-hidden">
         <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft">
           <Home size={30} className="text-accent" aria-hidden />
@@ -651,10 +736,10 @@ function NoListingCard({
       </div>
       <p className="mx-auto mt-4 max-w-sm text-sm text-muted">
         {unavailable
-          ? "Ton annonce n'a pas pu être affichée ici, mais l'analyse continue."
+          ? "Ton annonce n'a pas pu être affichée ici, mais la transformation continue."
           : fromScreenshots
-            ? "L'IA examine tes captures."
-            : "L'IA examine ton annonce."}
+            ? "GuestMirror transforme ton annonce à partir de tes captures."
+            : "GuestMirror transforme ton annonce."}
       </p>
     </div>
   );
@@ -703,6 +788,179 @@ function SuccessBeat({ photo, reduceMotion, label }: { photo: string | null; red
         <Check size={24} className="text-score-high" />
       </span>
       <p className="mt-3 text-lg font-semibold text-foreground">{label}</p>
+    </motion.div>
+  );
+}
+
+// ---- Full-page layout (transformation wording) -------------------------------
+
+/** Share of the steps really finished (see `progress`); a soft sheen shows it is still running, never a fake value. */
+function ProgressBar({ value, running, reduceMotion }: { value: number; running: boolean; reduceMotion: boolean }) {
+  const pct = Math.round(value * 100);
+  return (
+    <div
+      className="relative mx-auto mt-5 h-2 w-full overflow-hidden rounded-full bg-foreground/[0.07] sm:mt-6"
+      role="progressbar"
+      aria-label="Étapes terminées"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+    >
+      <div
+        className="absolute inset-y-0 left-0 overflow-hidden rounded-full bg-gradient-to-r from-[#d0582f] to-[#e8875c] transition-[width] duration-700 ease-out"
+        style={{ width: `${pct}%` }}
+      >
+        {running && !reduceMotion && (
+          <motion.span
+            aria-hidden
+            className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+            initial={{ left: "-35%" }}
+            animate={{ left: "110%" }}
+            transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+const PANEL = "rounded-[var(--radius-lg)] border border-border bg-card p-4 text-left shadow-[0_24px_50px_-40px_rgba(21,18,14,0.45)] sm:p-5";
+const SHOWCASE_MS = 3200;
+
+/** The visitor's real listing: their photos (one large, two small, the large one changing) and their real title. */
+function ListingPanel({
+  livePhotos,
+  srcOf,
+  title,
+  fetching,
+  photosPending,
+  unavailable,
+  fromScreenshots,
+  reduceMotion,
+}: {
+  livePhotos: Photo[];
+  srcOf: (p: Photo) => string;
+  title: string | null;
+  fetching: boolean;
+  photosPending: boolean;
+  unavailable: boolean;
+  fromScreenshots: boolean;
+  reduceMotion: boolean;
+}) {
+  const [turn, setTurn] = useState(0);
+  const n = livePhotos.length;
+  useEffect(() => {
+    if (n < 2 || reduceMotion) return;
+    const t = setInterval(() => setTurn((i) => i + 1), SHOWCASE_MS);
+    return () => clearInterval(t);
+  }, [n, reduceMotion]);
+
+  const label = fromScreenshots ? "Tes captures" : "Ton annonce actuelle";
+  if (n === 0) {
+    return (
+      <section className={PANEL} aria-label={label}>
+        <p className="text-[13.5px] font-medium text-muted">{label}</p>
+        {fetching || photosPending ? (
+          <div className="relative mt-3 overflow-hidden" aria-hidden>
+            <div className="aspect-[16/10] w-full rounded-[var(--radius-md)] bg-background-alt" />
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="aspect-[4/3] rounded-[var(--radius-md)] bg-background-alt" />
+              <div className="aspect-[4/3] rounded-[var(--radius-md)] bg-background-alt" />
+            </div>
+            {!reduceMotion && (
+              <motion.div
+                className="absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent"
+                initial={{ x: "-100%" }}
+                animate={{ x: "100%" }}
+                transition={{ duration: 1.4, repeat: Infinity }}
+              />
+            )}
+          </div>
+        ) : (
+          <div className="relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-[var(--radius-md)] bg-background-alt">
+            <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft">
+              <Home size={30} className="text-accent" aria-hidden />
+            </span>
+            <ScanLine reduceMotion={reduceMotion} durationS={2.4} />
+          </div>
+        )}
+        <p className="mt-3 text-[14px] text-muted">
+          {fetching || photosPending
+            ? "Récupération de ton annonce…"
+            : unavailable
+              ? "Ton annonce n'a pas pu être affichée ici, mais la transformation continue."
+              : "GuestMirror transforme ton annonce à partir de tes captures."}
+        </p>
+      </section>
+    );
+  }
+
+  const big = livePhotos[turn % n];
+  const small = n > 1 ? [1, 2].map((k) => livePhotos[(turn + k) % n]).filter((p, i, a) => p !== big && a.indexOf(p) === i) : [];
+  return (
+    <section className={PANEL} aria-label={label}>
+      <p className="text-[13.5px] font-medium text-muted">{label}</p>
+      <div className="relative mt-3 aspect-[16/10] overflow-hidden rounded-[var(--radius-md)] bg-background-alt lg:aspect-[16/9]">
+        <AnimatePresence initial={false}>
+          <motion.img
+            key={big.key}
+            src={srcOf(big)}
+            alt="Photo de ton annonce"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0.2 : 0.6 }}
+          />
+        </AnimatePresence>
+        <ScanLine key={`scan-${turn}`} reduceMotion={reduceMotion} durationS={(SHOWCASE_MS / 1000) * 0.85} />
+      </div>
+      {small.length > 0 && (
+        <div className={`mt-2 grid gap-2 ${small.length > 1 ? "grid-cols-2" : "grid-cols-1"}`} aria-hidden>
+          {small.map((p) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={p.key} src={srcOf(p)} alt="" referrerPolicy="no-referrer" className="aspect-[4/3] w-full rounded-[var(--radius-md)] object-cover lg:aspect-[16/9]" />
+          ))}
+        </div>
+      )}
+      {title && <p className="mt-3 line-clamp-2 text-[15px] font-medium leading-snug text-foreground">{title}</p>}
+    </section>
+  );
+}
+
+/** End of the transformation: the real cover photo and the way to the result (the same short beat hands off by itself). */
+function Reveal({ photo, title, reduceMotion, onOpen }: { photo: string | null; title: string | null; reduceMotion: boolean; onOpen: () => void }) {
+  return (
+    <motion.div
+      className="mx-auto mt-6 flex max-w-md flex-col items-center text-center"
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      role="status"
+    >
+      <div className="relative w-full">
+        <div aria-hidden className="pointer-events-none absolute inset-[-12%] -z-10 bg-[radial-gradient(closest-side,rgba(255,160,120,0.4),transparent)]" />
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo} alt="" referrerPolicy="no-referrer" className="aspect-[4/3] w-full rounded-[var(--radius-lg)] border border-accent/40 object-cover shadow-[0_30px_60px_-30px_rgba(217,103,63,0.6)]" />
+        ) : (
+          <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[var(--radius-lg)] bg-accent-soft">
+            <Sparkles size={34} className="text-accent" aria-hidden />
+          </div>
+        )}
+        <span className="absolute -bottom-5 left-1/2 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full bg-score-high text-white shadow-lg">
+          <Check size={22} strokeWidth={3} />
+        </span>
+      </div>
+      {title && <p className="mt-8 line-clamp-1 text-[13.5px] text-muted">{title}</p>}
+      <button
+        type="button"
+        onClick={onOpen}
+        className={`btn-sheen ${title ? "mt-3" : "mt-8"} inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-6 py-3.5 text-[15px] font-semibold text-accent-foreground shadow-[0_14px_30px_-12px_rgba(217,103,63,0.8)] transition-colors hover:bg-accent-hover sm:w-auto`}
+      >
+        Découvrir mon annonce optimisée <ArrowRight size={17} />
+      </button>
     </motion.div>
   );
 }
