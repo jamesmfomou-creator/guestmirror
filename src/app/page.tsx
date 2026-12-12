@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowDown, ArrowRight, CalendarCheck, Check, Clock, Sparkles, Tag, TrendingUp } from "lucide-react";
+import { ArrowDown, ArrowRight, CalendarCheck, Clock, Sparkles, Tag, TrendingUp } from "lucide-react";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { HeroForm } from "@/components/landing/HeroForm";
 // HeroLaptopDemo (diagnostic mockup) is kept in components/landing for reuse further down the page.
@@ -152,12 +152,12 @@ export default async function LandingPage() {
             <StaggerWords
               className={`text-display mt-1 text-balance leading-[1.05] text-foreground sm:mt-7 sm:text-[3.6rem] lg:leading-[1.04] ${
                 tx
-                  ? "text-[clamp(1.45rem,6.9vw,1.9rem)] lg:text-[3rem] xl:text-[3.3rem]"
+                  ? "text-[clamp(1.45rem,6.9vw,1.9rem)] lg:text-[2.85rem] xl:text-[3.15rem]"
                   : "text-[clamp(1.55rem,7.5vw,2.1rem)] lg:text-[3.2rem] xl:text-[3.55rem]"
               }`}
               segments={
                 tx
-                  ? [{ text: "Transforme ton annonce Airbnb," }, { text: "automatiquement.", em: true }]
+                  ? [{ text: "Transforme ton annonce Airbnb pour attirer" }, { text: "plus de voyageurs.", em: true }]
                   : [
                       { text: "Moins de nuits vides." },
                       { text: "Plus de réservations.", em: true, br: true },
@@ -167,18 +167,9 @@ export default async function LandingPage() {
 
             <Reveal delay={0.38}>
               <p className="mx-auto mt-2 max-w-[21rem] text-pretty text-[13.5px] leading-[1.45] text-foreground/65 sm:mt-6 sm:max-w-lg sm:text-lg sm:leading-relaxed sm:text-muted lg:mx-0">
-                {tx ? (
-                  <>
-                    {/* Phones: the short version (the visual right below shows the rest). */}
-                    <span className="sm:hidden">Colle le lien : GuestMirror améliore tes photos, ton titre et ta description.</span>
-                    <span className="hidden sm:inline">
-                      Colle le lien de ton annonce. GuestMirror améliore tes photos, réécrit ton titre et ta description, et te
-                      livre une annonce optimisée, prête à publier.
-                    </span>
-                  </>
-                ) : (
-                  "Optimise ton annonce Airbnb pour attirer plus de voyageurs, sans avoir à brader tes nuits."
-                )}
+                {tx
+                  ? "Colle le lien de ton Airbnb. GuestMirror optimise tes photos, ton titre et ta description pour te livrer une annonce prête à publier."
+                  : "Optimise ton annonce Airbnb pour attirer plus de voyageurs, sans avoir à brader tes nuits."}
               </p>
             </Reveal>
 
@@ -202,17 +193,10 @@ export default async function LandingPage() {
               <HeroForm ctaLabel={tx ? "Transformer mon annonce" : undefined} />
             </Reveal>
             {tx ? (
-              // Reassurance + social proof right under the CTA, on every screen size.
-              <Reveal delay={0.5} className="mt-3 flex w-full flex-col items-center gap-2.5 sm:mt-4 lg:items-start">
-                <ul className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[clamp(11.5px,3.3vw,12.5px)] font-medium text-foreground/70 sm:gap-x-4 sm:text-[13.5px] lg:justify-start">
-                  {TX_CHECKS.map((c) => (
-                    <li key={c} className="inline-flex items-center gap-1.5">
-                      <Check aria-hidden size={13} strokeWidth={3} className="shrink-0 text-score-high" />
-                      {c}
-                    </li>
-                  ))}
-                </ul>
-                <HeroAnalysesProof className="max-sm:px-3 max-sm:py-1.5 max-sm:text-[12.5px]" />
+              // Social proof, then reassurance, right under the CTA on every screen size (advisor's order).
+              <Reveal delay={0.5} className="mt-3 flex w-full flex-col items-center gap-1.5 sm:mt-4 lg:items-start">
+                <HeroAnalysesProof plain />
+                <p className="text-[clamp(11.5px,3.3vw,12.5px)] text-muted sm:text-[13.5px]">{TX_CHECKS.join(" · ")}</p>
               </Reveal>
             ) : (
             /* Phones: shown after the visual instead (first screen). */
