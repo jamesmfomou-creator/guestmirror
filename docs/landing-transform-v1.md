@@ -51,3 +51,26 @@ Conditions: Chromium, 4G, CPU slowed 4×, 390 px.
 
 - WebKit / iOS Safari: the Playwright WebKit build could not be installed.
 - To do on a real iPhone, including the Instagram in-app browser.
+
+## Advisor feedback, 2026-12-12 (commit 4f9330a)
+
+- H1: "Transforme ton annonce Airbnb, **automatiquement.**" (accent on the last word). Phones use a smaller size.
+- Subtitle:
+  - full on tablet and desktop: "Colle le lien de ton annonce. GuestMirror améliore tes photos, réécrit ton titre et ta description, et te livre une annonce optimisée, prête à publier.";
+  - short on phones: "Colle le lien : GuestMirror améliore tes photos, ton titre et ta description."
+- Right under the CTA, on every size:
+  - "✓ Gratuit pour commencer ✓ Sans connexion Airbnb";
+  - then the proof "Déjà plus de N analyses réalisées". N is the real count rounded down to the hundred; nothing shows below 100.
+  - The checks and proof that used to sit below the visual are removed.
+- Navbar CTA: "Transformer mon annonce" when transform_v1 is on ("Transformer" below 460 px). Otherwise it stays "Tester mon annonce".
+- Visual: one photo shown before and after the studio, instead of the villa pair.
+  - Photo: Pexels 30580637, Karolina K. Studio impact 40: brighter, windows and lamps less burnt, colour cast corrected.
+  - The card ends on a half/half split ("Avant" | "Après") with the badge "Plus lumineuse · couleurs corrigées".
+  - Chips limited to what is true here: Photos retouchées, Titre optimisé, Description réécrite.
+  - Title and description describe only what is visible in the photo.
+  - The advisor's reference image (a fully restaged room) cannot be reproduced honestly: the studio does not add furniture or decor.
+- Staging-only `HERO_PROOF_PREVIEW_COUNT`:
+  - used only when `STAGING_SHOW_ACCESS_CODES=1`, so the staging captures can show the proof (TEST has fewer than 100 analyses);
+  - set to 1000 on guestmirror-staging;
+  - never set in production; remove it during the staging cleanup.
+- Captures: ~/Desktop/guestmirror-landing-transformation/v2-retours-conseiller/.
