@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter_Tight } from "next/font/google";
 import { Header } from "@/components/layout/Header";
+import { landingExperience } from "@/lib/landingExperience";
 import { Footer } from "@/components/layout/Footer";
 import { BlackFridayBanner } from "@/components/promo/BlackFridayBanner";
 import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
@@ -60,7 +61,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <BlackFridayBanner />
-        <Header />
+        {/* transform_v1 landing: navbar CTA says what the hero button says. */}
+        {landingExperience() === "transform_v1" ? <Header ctaLabel="Transformer mon annonce" ctaShortLabel="Transformer" /> : <Header />}
         <main className="flex-1">{children}</main>
         <Footer />
       </body>

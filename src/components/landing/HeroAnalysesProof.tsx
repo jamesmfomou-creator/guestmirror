@@ -1,12 +1,16 @@
 import { ShieldCheck } from "lucide-react";
 import { getVisitorAnalysesCount } from "@/lib/store";
+import { proofPreviewCount } from "@/lib/landingExperience";
 
 // "Déjà plus de N analyses réalisées", right under the hero form. A real
 // count (getVisitorAnalysesCount: test addresses excluded), floored to the
 // hundred, so "plus de" is always literally true. Nothing below 100: no
 // figure rather than a thin one. Revalidated with the page (see page.tsx).
+// Staging only: the TEST database holds a few dozen analyses, so the line never shows there.
+// HERO_PROOF_PREVIEW_COUNT lets the staging preview show the layout with production's figure; it is
+// ignored unless STAGING_SHOW_ACCESS_CODES=1 (a staging-only flag, never set in production).
 export async function HeroAnalysesProof({ className = "" }: { className?: string }) {
-  const count = await getVisitorAnalysesCount();
+  const count = proofPreviewCount() ?? (await getVisitorAnalysesCount());
   if (count === null || count < 100) return null;
   const shown = Math.floor(count / 100) * 100;
   return (

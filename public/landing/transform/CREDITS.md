@@ -1,11 +1,18 @@
 # Transformation hero media
 
-- `villa-salon-*`: Pexels photo 31817155, "Luxury Seaside Villa with Modern Interior Design", by Ahmet ÇÖTÜR.
-- `villa-piscine-*`: Pexels photo 31817156, "Modern Luxury Villa with Infinity Pool", by Ahmet ÇÖTÜR.
+- `appart-salon-*`: Pexels photo 30580637, "Modern Cozy Living Room Interior with Natural Light", by Karolina K
+  (https://www.pexels.com/photo/30580637/).
 
-Both photos are under the Pexels licence: free commercial use, modification allowed, no attribution required. The landing credits the photographer anyway.
+Pexels licence: free commercial use (websites, ads, marketing), modification allowed, no attribution required. The
+landing credits the photographer anyway.
 
-- `*-avant-*` files: the original photo, cropped to 4:3.
-- `*-gm-*` files: the same photo after GuestMirror's photo studio (`enhancePhoto`, src/lib/photoStudio.ts). Measured impact: 26/100 for the pool, 21/100 for the living room. Notes from the studio: "Photo éclaircie", "Contraste local renforcé".
+- `appart-salon-avant-*`: the original photo, cropped to 4:3.
+- `appart-salon-gm-*`: the same photo after GuestMirror's photo studio (`enhancePhoto`, src/lib/photoStudio.ts,
+  maxDimension 1800, quality 95, fullChroma), same 4:3 crop, so the split view lines up. Measured impact 40/100.
+  Studio notes: "Photo éclaircie", "Fenêtres et lampes moins brûlées", "Dominante de couleur corrigée",
+  "Contraste local renforcé".
 
-Nothing is added to or removed from the photos.
+Nothing is added to or removed from the room.
+
+The earlier villa pair (Pexels 31817155 / 31817156, Ahmet ÇÖTÜR) was replaced on 2026-12-12: it showed two different
+photos (a new cover), which the advisor found less explicit than one photo before/after.

@@ -462,7 +462,13 @@ a:focus-visible .gm-ticker {
 @keyframes htx-in { from { opacity: 0; } }
 @keyframes htx-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes htx-pop { from { opacity: 0; transform: scale(0.82); } 70% { transform: scale(1.04); } }
-@keyframes htx-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+/* Same photo: the retouched version sweeps over the original, then settles on a half/half split. */
+@keyframes htx-split {
+  0% { clip-path: inset(0 0 0 100%); }
+  55% { clip-path: inset(0 0 0 0); }
+  70% { clip-path: inset(0 0 0 0); }
+  100% { clip-path: inset(0 0 0 50%); }
+}
 @keyframes htx-sweep {
   0% { opacity: 0; transform: translateX(0); }
   15%, 80% { opacity: 1; }
@@ -472,16 +478,16 @@ a:focus-visible .gm-ticker {
 .htx-after { animation: htx-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.25s backwards; }
 .htx-arrow { animation: htx-pop 0.45s ease-out 0.9s backwards; }
 .htx-sweep { opacity: 0; animation: htx-sweep 1.15s cubic-bezier(0.65, 0, 0.35, 1) 1.05s backwards; }
-.htx-cover { animation: htx-wipe 1.1s cubic-bezier(0.65, 0, 0.35, 1) 1.2s backwards; }
+.htx-cover { clip-path: inset(0 0 0 50%); animation: htx-split 2.3s cubic-bezier(0.65, 0, 0.35, 1) 1.1s backwards; }
 .htx-label-before { opacity: 0; animation: htx-out 0.3s ease-out 1.7s backwards; }
 .htx-label-after { animation: htx-in 0.35s ease-out 1.85s backwards; }
 .htx-title-before { opacity: 0; animation: htx-out 0.3s ease-out 2s backwards; }
 .htx-title-after { animation: htx-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) 2.1s backwards; }
-.htx-badge { animation: htx-pop 0.4s ease-out 2.3s backwards; }
-.htx-inset { animation: htx-pop 0.4s ease-out 2.45s backwards; }
-.htx-desc { animation: htx-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) 2.55s backwards; }
-.htx-thumb { animation: htx-pop 0.4s ease-out 2.75s backwards; }
-.htx-chip { animation: htx-pop 0.4s ease-out 3.1s backwards; }
+.htx-desc { animation: htx-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) 2.4s backwards; }
+.htx-divider { animation: htx-in 0.3s ease-out 3.3s backwards; }
+.htx-tag { animation: htx-pop 0.4s ease-out 3.4s backwards; }
+.htx-badge { animation: htx-pop 0.4s ease-out 3.6s backwards; }
+.htx-chip { animation: htx-pop 0.4s ease-out 3.8s backwards; }
 @media (prefers-reduced-motion: reduce) {
   .htx * { animation: none !important; }
 }

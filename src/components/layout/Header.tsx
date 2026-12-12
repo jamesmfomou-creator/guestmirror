@@ -15,7 +15,10 @@ const noSubscribe = () => () => {};
 
 // Floating glass bar. On the landing page the links scroll to its sections;
 // elsewhere they go to the matching pages.
-export function Header() {
+export function Header({
+  ctaLabel = "Tester mon annonce",
+  ctaShortLabel,
+}: { ctaLabel?: string; ctaShortLabel?: string } = {}) {
   const pathname = usePathname();
   // Not `pathname === "/"`: an ISR regeneration of the landing renders it as
   // "/index" on the server (lib/landingPath.ts), which broke hydration.
@@ -134,7 +137,14 @@ export function Header() {
             onClick={() => track("cta_test_clicked", { cta_location: "navbar" })}
             className="btn-ink group ml-2 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-[13.5px] font-medium transition-colors max-sm:py-2 max-[374px]:ml-0 max-[374px]:px-3 max-[374px]:text-[12.5px]"
           >
-            Tester mon annonce
+            {ctaShortLabel ? (
+              <>
+                <span className="max-[459px]:hidden">{ctaLabel}</span>
+                <span className="hidden max-[459px]:inline">{ctaShortLabel}</span>
+              </>
+            ) : (
+              ctaLabel
+            )}
             <ArrowRight size={14} className="transition-transform duration-300 group-hover:translate-x-0.5 max-[374px]:hidden" />
           </Link>
           )}

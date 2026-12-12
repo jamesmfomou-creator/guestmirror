@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowDown, ArrowRight, CalendarCheck, Clock, Sparkles, Tag, TrendingUp } from "lucide-react";
+import { ArrowDown, ArrowRight, CalendarCheck, Check, Clock, Sparkles, Tag, TrendingUp } from "lucide-react";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { HeroForm } from "@/components/landing/HeroForm";
 // HeroLaptopDemo (diagnostic mockup) is kept in components/landing for reuse further down the page.
@@ -49,7 +49,7 @@ const CHECKS = [
 ];
 
 // Transformation landing (lib/landingExperience.ts "transform_v1"): the reassurance, steps and answers that change.
-const TX_CHECKS = ["Gratuit pour commencer", "Transformation automatique", "Aucune connexion Airbnb nécessaire"];
+const TX_CHECKS = ["Gratuit pour commencer", "Sans connexion Airbnb"];
 
 const TX_STEPS = [
   { n: "01", title: "Colle ton lien Airbnb", text: "On récupère les photos, le titre et la description de ton annonce, comme un voyageur les voit." },
@@ -110,7 +110,6 @@ export default async function LandingPage() {
   const version = landingExperience();
   const tx = version === "transform_v1";
   const faq = tx ? TX_FAQ : FAQ;
-  const checks = tx ? TX_CHECKS : CHECKS;
 
   return (
     <div className="grain">
@@ -151,12 +150,14 @@ export default async function LandingPage() {
             {/* Mobile first (Instagram traffic): compact type and spacing so the
                 link field and the CTA stay above the fold on small phones. */}
             <StaggerWords
-              className={`text-display mt-1 text-balance text-[clamp(1.55rem,7.5vw,2.1rem)] leading-[1.05] text-foreground sm:mt-7 sm:text-[3.6rem] lg:leading-[1.04] ${
-                tx ? "lg:text-[2.85rem] xl:text-[3.15rem]" : "lg:text-[3.2rem] xl:text-[3.55rem]"
+              className={`text-display mt-1 text-balance leading-[1.05] text-foreground sm:mt-7 sm:text-[3.6rem] lg:leading-[1.04] ${
+                tx
+                  ? "text-[clamp(1.45rem,6.9vw,1.9rem)] lg:text-[3rem] xl:text-[3.3rem]"
+                  : "text-[clamp(1.55rem,7.5vw,2.1rem)] lg:text-[3.2rem] xl:text-[3.55rem]"
               }`}
               segments={
                 tx
-                  ? [{ text: "Transforme ton annonce Airbnb pour attirer" }, { text: "plus de voyageurs.", em: true }]
+                  ? [{ text: "Transforme ton annonce Airbnb," }, { text: "automatiquement.", em: true }]
                   : [
                       { text: "Moins de nuits vides." },
                       { text: "Plus de réservations.", em: true, br: true },
@@ -166,9 +167,18 @@ export default async function LandingPage() {
 
             <Reveal delay={0.38}>
               <p className="mx-auto mt-2 max-w-[21rem] text-pretty text-[13.5px] leading-[1.45] text-foreground/65 sm:mt-6 sm:max-w-lg sm:text-lg sm:leading-relaxed sm:text-muted lg:mx-0">
-                {tx
-                  ? "Colle le lien de ton annonce. GuestMirror retouche tes photos, réécrit ton titre et ta description, et te prépare une annonce optimisée, prête à publier."
-                  : "Optimise ton annonce Airbnb pour attirer plus de voyageurs, sans avoir à brader tes nuits."}
+                {tx ? (
+                  <>
+                    {/* Phones: the short version (the visual right below shows the rest). */}
+                    <span className="sm:hidden">Colle le lien : GuestMirror améliore tes photos, ton titre et ta description.</span>
+                    <span className="hidden sm:inline">
+                      Colle le lien de ton annonce. GuestMirror améliore tes photos, réécrit ton titre et ta description, et te
+                      livre une annonce optimisée, prête à publier.
+                    </span>
+                  </>
+                ) : (
+                  "Optimise ton annonce Airbnb pour attirer plus de voyageurs, sans avoir à brader tes nuits."
+                )}
               </p>
             </Reveal>
 
@@ -191,26 +201,43 @@ export default async function LandingPage() {
             <Reveal delay={0.45} className={`flex w-full justify-center lg:block ${tx ? "mt-4 sm:mt-8" : "mt-3 sm:mt-9"}`}>
               <HeroForm ctaLabel={tx ? "Transformer mon annonce" : undefined} />
             </Reveal>
-            {/* Phones: shown after the visual instead (first screen). */}
+            {tx ? (
+              // Reassurance + social proof right under the CTA, on every screen size.
+              <Reveal delay={0.5} className="mt-3 flex w-full flex-col items-center gap-2.5 sm:mt-4 lg:items-start">
+                <ul className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[clamp(11.5px,3.3vw,12.5px)] font-medium text-foreground/70 sm:gap-x-4 sm:text-[13.5px] lg:justify-start">
+                  {TX_CHECKS.map((c) => (
+                    <li key={c} className="inline-flex items-center gap-1.5">
+                      <Check aria-hidden size={13} strokeWidth={3} className="shrink-0 text-score-high" />
+                      {c}
+                    </li>
+                  ))}
+                </ul>
+                <HeroAnalysesProof className="max-sm:px-3 max-sm:py-1.5 max-sm:text-[12.5px]" />
+              </Reveal>
+            ) : (
+            /* Phones: shown after the visual instead (first screen). */
             <div className="hidden sm:block">
               <Reveal delay={0.5} className="mt-4 flex w-full justify-center lg:justify-start">
                 <HeroAnalysesProof />
               </Reveal>
             </div>
+            )}
 
             {/* Desktop only here (mobile: after the demo). The display toggle sits on
                 a plain wrapper: hiding the animated Reveal itself left a paint
                 artefact in WebKit. */}
             <div className="hidden lg:block">
-            <Reveal delay={0.55} className="mt-9 flex flex-col items-center gap-5 lg:items-start">
+            <Reveal delay={0.55} className={`flex flex-col items-center gap-5 lg:items-start ${tx ? "mt-6" : "mt-9"}`}>
+                {!tx && (
                 <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-muted lg:justify-start">
-                  {checks.map((c) => (
+                  {CHECKS.map((c) => (
                     <li key={c} className="inline-flex items-center gap-2">
                       <span aria-hidden className="h-1 w-1 rounded-full bg-accent" />
                       {c}
                     </li>
                   ))}
                 </ul>
+                )}
                 <div className="flex flex-wrap items-center justify-center gap-4 lg:justify-start">
                   <a
                     href="#methode"
@@ -230,17 +257,6 @@ export default async function LandingPage() {
             {tx && <HeroTransformVisual />}
             {tx && (
               <div className="mt-1 flex flex-col items-center gap-3 lg:hidden">
-                <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12.5px] text-muted">
-                  {checks.map((c) => (
-                    <li key={c} className="inline-flex items-center gap-1.5">
-                      <span aria-hidden className="h-1 w-1 rounded-full bg-accent" />
-                      {c}
-                    </li>
-                  ))}
-                </ul>
-                <div className="sm:hidden">
-                  <HeroAnalysesProof />
-                </div>
                 <a
                   href="#methode"
                   className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground/80 transition-colors hover:text-foreground"
