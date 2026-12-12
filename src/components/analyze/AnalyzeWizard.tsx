@@ -8,7 +8,7 @@ import { StepImport } from "./StepImport";
 import { StepProfile } from "./StepProfile";
 import { StepEmail } from "./StepEmail";
 import { StepGoal } from "./StepGoal";
-import { StepProfileChoice, StepReflection, goalFromReflection, type ReflectionAnswers, type ReflectionId } from "./StepReflection";
+import { ProfileQuestionCard, profileFields, type ProfileChoice } from "./ProfileQuestion";
 import type { Concern } from "@/lib/goalValue";
 import { StepAnalyzing } from "./StepAnalyzing";
 import { AnalysisAhaFlow } from "./AnalysisAhaFlow";
@@ -45,13 +45,13 @@ import {
   savePendingAttempt,
 } from "@/lib/analysisRecovery";
 
-// "questions": background onboarding only (lib/onboardingExperiment.ts) --
-// goal then profile, asked while the analysis already runs.
+// "questions": background onboarding only (lib/onboardingExperiment.ts). From
+// single_profile_v3 the optional profile question is asked inside the
+// full-page loader ("analyzing"); "questions" is left for a failed attempt
+// (error, retry, and the question if still open).
 type Step = "import" | "profile" | "email" | "goal" | "analyzing" | "questions";
-// Background flow: the three reflection questions (StepReflection.tsx), then
-// the profile choice. "goal" is kept for the control flow's single step.
-type QuestionPhase = "doubt" | "projection" | "priority" | "profile" | "done";
-const REFLECTION_ORDER: QuestionPhase[] = ["doubt", "projection", "priority"];
+// Background flow: one optional profile question (ProfileQuestion.tsx).
+type QuestionPhase = "profile" | "done";
 
 const MAX_IMAGES = 10;
 const MIN_ANIMATION_MS = 3400;
@@ -199,9 +199,10 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
   // render matches the server's (control), the real variant follows at once.
   const onboardingVariant = useSyncExternalStore(noopSubscribe, getOnboardingVariant, () => "control" as const);
   const stepRef = useRef<Step>("import");
-  const [questionPhase, setQuestionPhase] = useState<QuestionPhase>("doubt");
-  const questionPhaseRef = useRef<QuestionPhase>("doubt");
-  const [reflection, setReflection] = useState<ReflectionAnswers>({});
+  const [questionPhase, setQuestionPhase] = useState<QuestionPhase>("profile");
+  const questionPhaseRef = useRef<QuestionPhase>("profile");
+  const [profileChoice, setProfileChoice] = useState<ProfileChoice | null>(null);
+  const questionViewedFor = useRef<string | null>(null);
   // Background onboarding: the result, when it arrived while questions were on screen.
   const [readyResult, setReadyResult] = useState<AnalyzeResponse | null>(null);
   // Stopped by the per-IP abuse limit (busy shared network): verifying the
@@ -541,11 +542,11 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
 
     if (bg) {
       completedAt.current = Date.now();
-      const onboardingDone = stepRef.current !== "questions";
+      const onboardingDone = questionPhaseRef.current === "done";
       track("analysis_ready", { attemptId: attemptId.current, analysisId: json.id, onboarding_done: onboardingDone });
       if (!onboardingDone) {
-        // Still answering: never pull the visitor away mid-question. The
-        // "Ton diagnostic est prêt" notice offers the way to the result.
+        // Question still open: never pull the visitor away mid-answer. The
+        // loader's reveal waits for a click or the answer (holdHandOff).
         pendingResult.current = json;
         setReadyResult(json);
         setAnalysisDone(true);
@@ -568,12 +569,8 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
   function backToRetryStep() {
     setSubmitting(false);
     if (bg) {
-      // Background onboarding: stay with the questions (answers kept); the
-      // error and a "relancer" button are shown there.
-      if (stepRef.current === "analyzing") {
-        questionPhaseRef.current = "done";
-        setQuestionPhase("done");
-      }
+      // Background onboarding: the error and a "relancer" button (answer kept,
+      // the question still offered if it was open).
       setStep("questions");
       return;
     }
@@ -895,15 +892,14 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
     setAnalysisDone(false);
     setApiError(null);
     pendingResult.current = null;
-    // Background onboarding: the questions while it runs (or straight to the
-    // loader when they were already answered, e.g. a retry after a failure).
-    const toQuestions = bg && questionPhaseRef.current !== "done";
+    // Background onboarding (single_profile_v3): straight to the full-page
+    // loader, which carries the optional question while it runs.
     if (bg) {
       setReadyResult(null);
       completedAt.current = null;
       redirecting.current = false;
     }
-    setStep(toQuestions ? "questions" : "analyzing");
+    setStep("analyzing");
     startedAt.current = Date.now();
 
     // Same inputs as an attempt we lost track of -> same id, so the server
@@ -930,7 +926,7 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
       });
     }
     if (url.trim()) prefetchListingPreview(url);
-    if (!toQuestions) trackLoaderViewed(bg);
+    trackLoaderViewed(false);
     track("analysis_started", {
       attemptId: attemptId.current,
       image_count: images.length,
@@ -965,43 +961,32 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
 
   // ---- Background onboarding: questions while the analysis runs ---------
 
-  function finishQuestions() {
-    track("onboarding_completed", {
-      goal,
-      flow: "background",
-      doubt: reflection.doubt ?? null,
-      projection: reflection.projection ?? null,
-      priority: reflection.priority ?? null,
-    });
+  /** The question is answered or skipped (background only). */
+  function finishQuestions(choice: ProfileChoice | null) {
+    track("onboarding_completed", { flow: "background", profile: choice });
     questionPhaseRef.current = "done";
     setQuestionPhase("done");
-    if (apiError) return; // the error panel offers the retry
-    if (pendingResult.current) {
-      void redirectToResult(pendingResult.current);
-      return;
-    }
-    trackLoaderViewed(true);
-    setStep("analyzing");
+    // The full-page loader hands off by itself once the question is closed
+    // (holdHandOff). Only the failure view needs nothing more: its error
+    // panel offers the retry.
   }
 
-  /** One reflection answer: recorded, goal derived (Q3, else Q1), next question. */
-  function answerReflection(id: ReflectionId, value: string) {
-    const next = { ...reflection, [id]: value };
-    setReflection(next);
-    track("onboarding_answer", { question: id, answer: value, flow: "background" });
-    const derived = goalFromReflection(next);
-    if (derived && derived !== goal) {
-      goalBeforeReady.current = !pendingResult.current;
-      setGoal(derived);
-      track("onboarding_goal_selected", { goal: derived, source: "reflection" });
-    }
-    // Short pause so the chosen answer is seen before the next question.
-    window.setTimeout(() => advanceReflection(id), 220);
+  function answerProfile(choice: ProfileChoice) {
+    if (questionPhaseRef.current === "done") return;
+    const fields = profileFields(choice);
+    setProfileChoice(choice);
+    setUserType(fields.user_type);
+    setPropertyCountRange(fields.property_count_range);
+    track("onboarding_answer", { attemptId: attemptId.current, question: "profile", answer: choice, flow: "background" });
+    track("profile_submitted", { ...fields, profile: choice, flow: "background" });
+    // Short pause so the chosen answer is seen before the thank-you line.
+    window.setTimeout(() => finishQuestions(choice), 220);
   }
 
-  function advanceReflection(id: ReflectionId) {
-    const i = REFLECTION_ORDER.indexOf(id);
-    setQuestionPhase(i >= 0 && i < REFLECTION_ORDER.length - 1 ? REFLECTION_ORDER[i + 1] : "profile");
+  function skipProfile() {
+    if (questionPhaseRef.current === "done") return;
+    track("onboarding_question_skipped", { attemptId: attemptId.current, question: "profile", flow: "background" });
+    finishQuestions(null);
   }
 
   function openReadyResult() {
@@ -1039,16 +1024,18 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  // A question shown while the analysis works (background only).
+  // The question is shown while the analysis works (background only), once per attempt.
   useEffect(() => {
-    if (step !== "questions" || questionPhase === "done") return;
+    if (!bg || (step !== "analyzing" && step !== "questions") || questionPhase === "done") return;
+    if (!attemptId.current || questionViewedFor.current === attemptId.current) return;
+    questionViewedFor.current = attemptId.current;
     track("onboarding_question_viewed", {
       attemptId: attemptId.current,
       question: questionPhase,
       analysis_state: apiError ? "failed" : readyResult ? "ready" : "running",
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, questionPhase]);
+  }, [bg, step, questionPhase]);
 
   useEffect(() => {
     function onVisibilityChange() {
@@ -1107,7 +1094,7 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
     track("analysis_progress_viewed", { attemptId: attemptId.current });
   }
 
-  function handleTransitionEnd() {
+  function handleTransitionEnd(trigger?: "auto" | "cta") {
     if (!pendingResult.current) return;
     if (bg && stepRef.current !== "analyzing") return; // questions on screen: the notice handles it
     if (loaderVariant === "immersive" || bg) {
@@ -1119,7 +1106,12 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
       track("analysis_visual_completed", {
         attemptId: attemptId.current,
         visual_ms: loaderViewedAt.current != null ? Date.now() - loaderViewedAt.current : null,
+        ...(trigger ? { reveal_trigger: trigger } : {}),
       });
+    }
+    // The reveal waited for the visitor (question still open): same event as the old "prêt" notice's button.
+    if (bg && trigger === "cta" && questionPhaseRef.current !== "done") {
+      track("analysis_ready_cta_clicked", { attemptId: attemptId.current, question: questionPhaseRef.current });
     }
     if (bg) void redirectToResult(pendingResult.current);
     else finishAndRedirect(pendingResult.current);
@@ -1161,9 +1153,8 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
   const onboardingIndex = onboardingSteps.findIndex((s) => s.id === step);
   // Background onboarding: annonce → email → objectif → profil (the last two during the analysis).
   // Link from the landing: no "Ton annonce" step, the count starts at the email.
-  const bgSteps = linkFromLanding ? ["Ton email", "3 questions", "Ton profil"] : ["Ton annonce", "Ton email", "3 questions", "Ton profil"];
-  const bgIndexFull =
-    step === "import" ? 0 : step === "email" ? 1 : step === "questions" ? (questionPhase === "profile" || questionPhase === "done" ? 3 : 2) : -1;
+  const bgSteps = linkFromLanding ? ["Ton email", "Ta transformation"] : ["Ton annonce", "Ton email", "Ta transformation"];
+  const bgIndexFull = step === "import" ? 0 : step === "email" ? 1 : step === "questions" ? 2 : -1;
   const bgIndex = linkFromLanding ? (bgIndexFull > 0 ? bgIndexFull - 1 : -1) : bgIndexFull;
   const liveState = apiError ? "failed" : readyResult ? "ready" : "running";
   const networkLimitVerify =
@@ -1308,17 +1299,13 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
             {readyResult && !apiError && (
               <div role="status" aria-live="polite" className="animate-fade-up mt-4 rounded-[var(--radius-lg)] border border-accent/30 bg-accent-soft px-4 py-4 text-left">
                 <p className="text-[15px] font-semibold text-foreground">Ton annonce optimisée est prête !</p>
-                <p className="mt-1 text-[13px] text-muted">
-                  {questionPhase === "done"
-                    ? "Tu peux la découvrir maintenant."
-                    : "Tu peux la découvrir maintenant, ou finir la question : ta réponse sera prise en compte."}
-                </p>
+                <p className="mt-1 text-[13px] text-muted">Découvre comment GuestMirror a transformé ton annonce Airbnb.</p>
                 <button
                   type="button"
                   onClick={openReadyResult}
                   className="btn-sheen mt-3 inline-flex w-full items-center justify-center rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
                 >
-                  Découvrir mon annonce optimisée →
+                  Découvrir ma nouvelle annonce →
                 </button>
               </div>
             )}
@@ -1328,7 +1315,7 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
               <div role="alert" className="mb-8 rounded-[var(--radius-lg)] border border-score-low/25 bg-score-low/[0.06] px-4 py-4 text-left">
                 <p className="text-[15px] font-semibold text-foreground">La transformation n&apos;a pas pu être terminée.</p>
                 <p className="mt-1 text-[13.5px] text-muted">{apiError}</p>
-                <p className="mt-1 text-[13px] text-muted-2">Tes réponses sont conservées.</p>
+                {questionPhase === "done" && profileChoice && <p className="mt-1 text-[13px] text-muted-2">Ta réponse est conservée.</p>}
                 {networkLimit && <div className="mt-3">{networkLimitVerify}</div>}
                 <button
                   type="button"
@@ -1340,30 +1327,8 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
                 </button>
               </div>
             )}
-            {(questionPhase === "doubt" || questionPhase === "projection" || questionPhase === "priority") && (
-              <StepReflection
-                index={REFLECTION_ORDER.indexOf(questionPhase)}
-                answer={reflection[questionPhase]}
-                onAnswer={(value) => answerReflection(questionPhase, value)}
-                onSkip={() => {
-                  track("onboarding_question_skipped", { question: questionPhase, flow: "background" });
-                  advanceReflection(questionPhase);
-                }}
-              />
-            )}
             {questionPhase === "profile" && (
-              <StepProfileChoice
-                userType={userType}
-                onSelect={(value) => {
-                  setUserType(value);
-                  track("profile_submitted", { user_type: value, flow: "background" });
-                  window.setTimeout(finishQuestions, 220);
-                }}
-                onSkip={() => {
-                  track("onboarding_question_skipped", { question: "profile", flow: "background" });
-                  finishQuestions();
-                }}
-              />
+              <ProfileQuestionCard choice={profileChoice} answered={false} onSelect={answerProfile} onSkip={skipProfile} />
             )}
             {questionPhase === "done" && !apiError && !readyResult && (
               <p className="text-sm text-muted">Merci ! On termine ton annonce optimisée…</p>
@@ -1396,6 +1361,18 @@ export function AnalyzeWizard({ knownEmail = null }: { knownEmail?: string | nul
           }
           screenshotUrls={images.map((img) => img.previewUrl)}
           startedAtMs={bg ? (startedAt.current ?? undefined) : undefined}
+          question={
+            bg ? (
+              <ProfileQuestionCard
+                choice={profileChoice}
+                answered={questionPhase === "done"}
+                onSelect={answerProfile}
+                onSkip={skipProfile}
+                compact={analysisDone}
+              />
+            ) : undefined
+          }
+          holdHandOff={bg && questionPhase !== "done"}
           onVisualStarted={handleVisualStarted}
           onFinalizing={handleFinalizing}
           onTransitionEnd={handleTransitionEnd}

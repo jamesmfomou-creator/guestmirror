@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Check, Home, Loader2, Sparkles } from "lucide-react";
 import { BRAND_NAME } from "@/lib/brand";
@@ -68,7 +68,20 @@ export function AnalysisImmersive({
   onTransitionEnd,
   startedAtMs,
   embedded = false,
+  question,
+  holdHandOff = false,
 }: {
+  /**
+   * Onboarding single_profile_v3: the optional profile question, shown next to
+   * the steps while it runs (and under the reveal while still unanswered).
+   */
+  question?: ReactNode;
+  /**
+   * The question is still open when the transformation ends: the reveal waits
+   * for the visitor's click (or their answer) instead of handing off by
+   * itself, so nobody is pulled away mid-answer. Never delays anything else.
+   */
+  holdHandOff?: boolean;
   /**
    * Background onboarding: shown next to the questions instead of full page
    * (no page-height block, the title is not the page heading). Same content,
@@ -84,8 +97,8 @@ export function AnalysisImmersive({
   onVisualStarted?: (info: VisualStartedInfo) => void;
   /** Fires once at the same elapsed threshold as the control loaders. */
   onFinalizing?: () => void;
-  /** Fires once, after the short success beat that follows `done`. */
-  onTransitionEnd?: () => void;
+  /** Fires once, after the short success beat that follows `done` ("auto") or on the reveal's button ("cta"). */
+  onTransitionEnd?: (trigger: "auto" | "cta") => void;
 }) {
   const reduceMotion = useReducedMotion() ?? false;
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -181,37 +194,43 @@ export function AnalysisImmersive({
   // ---- Real completion: short success beat, then hand off -----------------
   // The reveal's button hands off at once; otherwise the same short beat as before (no added wait).
   const handedOff = useRef(false);
-  const handOff = () => {
+  const handOff = (trigger: "auto" | "cta") => {
     if (handedOff.current) return;
     handedOff.current = true;
-    onTransitionEnd?.();
+    onTransitionEnd?.(trigger);
   };
   useEffect(() => {
-    if (!done) return;
-    const t = setTimeout(handOff, reduceMotion ? SUCCESS_BEAT_REDUCED_MS : SUCCESS_BEAT_MS);
+    if (!done || holdHandOff) return;
+    const t = setTimeout(() => handOff("auto"), reduceMotion ? SUCCESS_BEAT_REDUCED_MS : SUCCESS_BEAT_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done]);
+  }, [done, holdHandOff]);
 
   // ---- Steps: only what the browser can verify is ever "done" early -------
-  const steps: { label: string; status: StepStatus }[] = [];
+  const steps: { label: string; detail: string; status: StepStatus }[] = [];
   if (preview.status === "idle") {
-    steps.push({ label: "Captures prêtes", status: "done" });
+    steps.push({ label: "Captures prêtes", detail: "Tes captures sont prêtes.", status: "done" });
   } else if (preview.status === "ready") {
-    steps.push({ label: "Annonce récupérée", status: "done" });
+    steps.push({ label: "Récupération de ton annonce", detail: "Les informations de ton logement sont récupérées.", status: "done" });
   } else {
-    steps.push({ label: "Récupération de ton annonce", status: done ? "done" : "active" });
+    steps.push({ label: "Récupération de ton annonce", detail: "Lecture des informations de ton logement…", status: done ? "done" : "active" });
   }
   if (photos.length > 0) {
     const anyLoaded = Object.keys(loadedKeys).length > 0;
-    steps.push({ label: anyLoaded ? "Photos chargées" : "Chargement des photos", status: anyLoaded || done ? "done" : "active" });
+    steps.push({
+      label: "Découverte de tes photos",
+      detail: anyLoaded || done ? "Les photos de ton logement sont chargées." : "Chargement de tes photos…",
+      status: anyLoaded || done ? "done" : "active",
+    });
   }
-  // One AI request writes the new title, the new description and the photo order: these stay "en cours" together
-  // until it really ends (no intermediate progress exists).
-  steps.push({ label: "Optimisation du titre", status: done ? "done" : "active" });
-  steps.push({ label: "Réécriture de la description", status: done ? "done" : "active" });
-  steps.push({ label: "Choix de l'ordre des photos", status: done ? "done" : "active" });
-  steps.push({ label: "Préparation de ton annonce optimisée", status: done ? "done" : "pending" });
+  // One AI request writes the new title, the new description and the photo order: it stays "en cours" until it
+  // really ends (no intermediate progress exists).
+  steps.push({
+    label: "Optimisation de ton annonce",
+    detail: done ? "Titre, description et ordre des photos optimisés." : "GuestMirror travaille sur ton titre, ta description et l'ordre de tes photos.",
+    status: done ? "done" : "active",
+  });
+  steps.push({ label: "Préparation de ton avant / après", detail: done ? "Ta nouvelle annonce est prête." : "Découvre bientôt ta nouvelle annonce.", status: done ? "done" : "pending" });
   // The bar shows the share of steps really finished -- never a time-based estimate.
   const progress = steps.filter((x) => x.status === "done").length / steps.length;
 
@@ -225,14 +244,17 @@ export function AnalysisImmersive({
   }, [embedded, done, reduceMotion]);
 
   if (!embedded) {
+    const photosPending = photos.length > 0 && livePhotos.length === 0 && !allPhotosFailed;
     return (
-      <div className="animate-fade-up mx-auto w-full max-w-[68rem]">
+      <div className="animate-fade-up mx-auto w-full max-w-[72rem]">
         <div className="mx-auto max-w-2xl text-center">
           <h1 className="text-balance text-[1.6rem] leading-tight font-semibold tracking-tight text-foreground sm:text-[2.15rem]">
-            {done ? "Ton annonce optimisée est prête !" : `${BRAND_NAME} transforme ton annonce…`}
+            {done ? "Ton annonce optimisée est prête !" : "Ton annonce se transforme…"}
           </h1>
           <p className="mt-2 text-[14.5px] text-muted sm:text-base">
-            {done ? "Découvre la nouvelle version de ton annonce Airbnb." : "Nous préparons une version optimisée de ton annonce Airbnb."}
+            {done
+              ? `Découvre comment ${BRAND_NAME} a transformé ton annonce Airbnb.`
+              : `${BRAND_NAME} prépare une version plus attractive de ton annonce Airbnb.`}
           </p>
           {/* An honest expectation instead of a time-based percentage: measured runs take about a minute. */}
           {!done && <p className="mt-1 text-[13px] text-muted-2">Cela prend environ une minute.</p>}
@@ -251,33 +273,53 @@ export function AnalysisImmersive({
         </div>
 
         {done ? (
-          <Reveal photo={livePhotos[0] ? srcOf(livePhotos[0]) : null} title={title} reduceMotion={reduceMotion} onOpen={handOff} />
+          <>
+            <Reveal photo={livePhotos[0] ? srcOf(livePhotos[0]) : null} title={title} reduceMotion={reduceMotion} onOpen={() => handOff("cta")} />
+            {question && holdHandOff && <div className="mx-auto mt-6 max-w-md">{question}</div>}
+          </>
         ) : (
-          <div className="mt-5 grid gap-4 sm:mt-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-6">
-            <ListingPanel
-              livePhotos={livePhotos}
-              srcOf={srcOf}
-              title={title}
-              fetching={fetching || (preview.status === "loading" && livePhotos.length === 0)}
-              photosPending={photos.length > 0 && livePhotos.length === 0 && !allPhotosFailed}
-              unavailable={(preview.status === "unavailable" && photos.length === 0) || allPhotosFailed}
-              fromScreenshots={preview.status === "idle"}
-              reduceMotion={reduceMotion}
-            />
-            <div className="flex flex-col gap-4">
-              <section className="rounded-[var(--radius-lg)] border border-border bg-card p-5 text-left shadow-[0_24px_50px_-40px_rgba(21,18,14,0.45)] sm:p-6">
+          // Phones: one column (before, question while it is open, steps, after, tips). Desktop: two columns --
+          // the visitor's listing and what is being prepared | the real steps, the question, the tips.
+          <div className="mt-5 flex flex-col gap-4 sm:mt-6 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start lg:gap-6">
+            <div className="contents lg:flex lg:flex-col lg:gap-4">
+              <div className="order-1 lg:order-none">
+                <ListingPanel
+                  livePhotos={livePhotos}
+                  srcOf={srcOf}
+                  title={title}
+                  fetching={fetching || (preview.status === "loading" && livePhotos.length === 0)}
+                  photosPending={photosPending}
+                  unavailable={(preview.status === "unavailable" && photos.length === 0) || allPhotosFailed}
+                  fromScreenshots={preview.status === "idle"}
+                  reduceMotion={reduceMotion}
+                />
+              </div>
+              <div className="order-4 lg:order-none">
+                <AfterTeaser reduceMotion={reduceMotion} />
+              </div>
+            </div>
+            <div className="contents lg:flex lg:flex-col lg:gap-4">
+              <section className="order-3 rounded-[var(--radius-lg)] border border-border bg-card p-5 text-left shadow-[0_24px_50px_-40px_rgba(21,18,14,0.45)] sm:p-6 lg:order-none">
                 <h2 className="text-[17px] font-semibold text-foreground sm:text-lg">Transformation en cours</h2>
-                <ol className="mt-4 space-y-3.5" aria-label="Étapes de la transformation">
+                <ol className="mt-4 space-y-4" aria-label="Étapes de la transformation">
                   {steps.map((st) => (
-                    <li key={st.label} className="flex items-center gap-3 text-[14.5px]">
-                      <StepIcon status={st.status} />
-                      <span className={st.status === "pending" ? "text-muted-2" : "text-foreground"}>{st.label}</span>
-                      {st.status === "active" && <span className="ml-auto text-xs text-muted">en cours</span>}
+                    <li key={st.label} className="flex items-start gap-3">
+                      <span className="mt-0.5 flex shrink-0"><StepIcon status={st.status} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`flex items-center gap-2 text-[14.5px] font-semibold ${st.status === "pending" ? "text-muted-2" : "text-foreground"}`}>
+                          {st.label}
+                          {st.status === "active" && <span className="ml-auto text-xs font-normal text-muted">en cours</span>}
+                        </span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-muted">{st.detail}</span>
+                      </span>
                     </li>
                   ))}
                 </ol>
               </section>
-              <AnalysisValueMessages wide />
+              {question && <div className="order-2 lg:order-none">{question}</div>}
+              <div className="order-5 lg:order-none">
+                <AnalysisValueMessages tips />
+              </div>
             </div>
           </div>
         )}
@@ -862,7 +904,7 @@ function ListingPanel({
     return () => clearInterval(t);
   }, [n, reduceMotion]);
 
-  const label = fromScreenshots ? "Tes captures" : "Ton annonce actuelle";
+  const label = fromScreenshots ? "Avant · tes captures" : "Avant · ton annonce actuelle";
   if (n === 0) {
     return (
       <section className={PANEL} aria-label={label}>
@@ -936,6 +978,61 @@ function ListingPanel({
   );
 }
 
+/**
+ * What the reveal will show, before it exists: the three parts being written, as placeholders that say so. No
+ * content, no fake "after" photo, no progress: they stay "en préparation" until the reveal replaces the page.
+ */
+function AfterTeaser({ reduceMotion }: { reduceMotion: boolean }) {
+  const rows = [
+    { label: "Nouveau titre", lines: ["w-4/5"] },
+    { label: "Nouvelle description", lines: ["w-full", "w-11/12", "w-3/5"] },
+    { label: "Nouvel ordre des photos", lines: [] as string[], tiles: true },
+  ];
+  return (
+    <section className={`${PANEL} relative overflow-hidden`} aria-label="Ta nouvelle annonce, en préparation">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13.5px] font-medium text-accent-hover">Après · ta nouvelle annonce</p>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[11.5px] font-semibold text-accent-hover">
+          <span className={`h-1.5 w-1.5 rounded-full bg-accent ${reduceMotion ? "" : "animate-pulse"}`} aria-hidden />
+          en préparation
+        </span>
+      </div>
+      <div className="mt-3 space-y-3.5" aria-hidden>
+        {rows.map((r) => (
+          <div key={r.label}>
+            <p className="text-[12px] font-medium uppercase tracking-wide text-muted-2">{r.label}</p>
+            {r.tiles ? (
+              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="relative aspect-square overflow-hidden rounded-[var(--radius-sm)] bg-background-alt">
+                    <span className="absolute left-1 top-1 text-[10px] font-semibold text-muted-2">{i + 1}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-1.5 space-y-1.5">
+                {r.lines.map((w, i) => (
+                  <div key={i} className={`h-2.5 rounded-full bg-background-alt ${w}`} />
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {!reduceMotion && (
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+          initial={{ x: "-100%" }}
+          animate={{ x: "100%" }}
+          transition={{ duration: 2.2, repeat: Infinity, repeatDelay: 1.2, ease: "easeInOut" }}
+        />
+      )}
+      <p className="relative mt-3 text-[13px] text-muted">Tu la découvriras dès la fin de la transformation, à côté de ton annonce actuelle.</p>
+    </section>
+  );
+}
+
 /** End of the transformation: the real cover photo and the way to the result (the same short beat hands off by itself). */
 function Reveal({ photo, title, reduceMotion, onOpen }: { photo: string | null; title: string | null; reduceMotion: boolean; onOpen: () => void }) {
   return (
@@ -966,7 +1063,7 @@ function Reveal({ photo, title, reduceMotion, onOpen }: { photo: string | null; 
         onClick={onOpen}
         className={`btn-sheen ${title ? "mt-3" : "mt-8"} inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-6 py-3.5 text-[15px] font-semibold text-accent-foreground shadow-[0_14px_30px_-12px_rgba(217,103,63,0.8)] transition-colors hover:bg-accent-hover sm:w-auto`}
       >
-        Découvrir mon annonce optimisée <ArrowRight size={17} />
+        Découvrir ma nouvelle annonce <ArrowRight size={17} />
       </button>
     </motion.div>
   );

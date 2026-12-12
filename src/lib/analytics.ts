@@ -5,7 +5,7 @@ import { getAbVariant } from "@/lib/ab";
 import { getPaywallVariant } from "@/lib/paywallExperiment";
 import { getLoaderVariant } from "@/lib/loaderExperiment";
 import { getOnboardingVariant } from "@/lib/onboardingExperiment";
-import { JOURNEY_VERSION, OFFER_CARD_VERSION, RESULT_VERSION } from "@/lib/resultVersion";
+import { JOURNEY_VERSION, OFFER_CARD_VERSION, ONBOARDING_VERSION, RESULT_VERSION } from "@/lib/resultVersion";
 import { PRICING_VERSION } from "@/lib/plans";
 import { proSalesOpen } from "@/lib/proOffer";
 
@@ -250,8 +250,9 @@ export const ANALYTICS_EVENTS = [
   "onboarding_concern_selected",
   "onboarding_question_skipped",
   "offers_viewed",
-  // Background onboarding reflection questions (StepReflection.tsx):
-  // question = doubt | projection | priority, answer = option value.
+  // Background onboarding answers. Before single_profile_v3: question =
+  // doubt | projection | priority (removed). From single_profile_v3:
+  // question = profile, answer = single | multi | concierge.
   "onboarding_answer",
   // Free result makeover_v1 (components/result/ListingMakeover.tsx), shown to
   // everyone (no experiment; compare periods by result_version):
@@ -372,6 +373,8 @@ export function track(event: AnalyticsEvent, props?: Props) {
     internal: isInternalTraffic() || undefined,
     // Journey version (onboarding + loader + free result framing).
     journey_version: JOURNEY_VERSION,
+    // Background onboarding version (lib/resultVersion.ts ONBOARDING_VERSION).
+    onboarding_version: ONBOARDING_VERSION,
     // 7,90 € offer card presentation (lib/resultVersion.ts).
     offer_card_version: OFFER_CARD_VERSION,
     // Fixed experiment configuration (lib/experimentFreeze.ts), if any.

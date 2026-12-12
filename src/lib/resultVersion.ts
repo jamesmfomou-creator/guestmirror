@@ -31,6 +31,21 @@ export const RESULT_VERSION = "reveal_v1";
 export const JOURNEY_VERSION = "goal_value_v1";
 
 /**
+ * Version of the background onboarding (questions + loader while the
+ * transformation runs), attached to every analytics event:
+ *   (none)             before this version: three "reflection" questions
+ *                      (doubt / projection / priority) then Propriétaire /
+ *                      Conciergerie, next to an embedded loader.
+ *   single_profile_v3  one optional profile question (components/analyze/
+ *                      ProfileQuestion.tsx) inside the full-page loader, real
+ *                      steps, "Le savais-tu ?" tips, avant/après teaser, final
+ *                      reveal. Engine, prices and paywall unchanged. Compare
+ *                      periods by this key; payment_completed is attributed
+ *                      through analysis_id as usual.
+ */
+export const ONBOARDING_VERSION = "single_profile_v3";
+
+/**
  * Presentation of the 7,90 € offer card (lib/pricing.ts ONE_TIME_PLAN,
  * lib/offerCard.ts), attached to every analytics event:
  *   (none)        before this version: "Analyse unique", generic list,
