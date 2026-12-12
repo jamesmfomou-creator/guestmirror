@@ -217,6 +217,13 @@ export function AnalysisImmersive({
 
   const showReassurance = !done && elapsedMs >= REASSURANCE_AT_MS;
 
+  // Full page: start at the top when it appears and when the reveal replaces it (after the questions, the page was
+  // scrolled down; the reveal's title must be on screen).
+  useEffect(() => {
+    if (embedded) return;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [embedded, done, reduceMotion]);
+
   if (!embedded) {
     return (
       <div className="animate-fade-up mx-auto w-full max-w-[68rem]">
