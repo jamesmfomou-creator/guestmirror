@@ -1,7 +1,9 @@
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
-const STEPS = [
+export type Step = { n: string; title: string; text: string };
+
+const STEPS: Step[] = [
   {
     n: "01",
     title: "Colle ton lien",
@@ -24,7 +26,11 @@ const STEPS = [
   },
 ];
 
-export function StepsShowcase() {
+export function StepsShowcase({
+  steps = STEPS,
+  title,
+  description = "Pas de dashboard compliqué, pas de connexion Airbnb — juste ton annonce et une réponse claire.",
+}: { steps?: Step[]; title?: React.ReactNode; description?: string } = {}) {
   return (
     <section className="border-t border-border/70 py-24 sm:py-32">
       <div className="mx-auto max-w-6xl px-5">
@@ -33,15 +39,17 @@ export function StepsShowcase() {
           label="Méthode"
           layout="split"
           title={
-            <>
-              4 étapes. <em>Moins d&apos;une minute.</em>
-            </>
+            title ?? (
+              <>
+                4 étapes. <em>Moins d&apos;une minute.</em>
+              </>
+            )
           }
-          description="Pas de dashboard compliqué, pas de connexion Airbnb — juste ton annonce et une réponse claire."
+          description={description}
         />
 
         <div role="list" className="mt-16 grid gap-px overflow-hidden rounded-[24px] border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map(({ n, title, text }, i) => (
+          {steps.map(({ n, title, text }, i) => (
             <Reveal key={n} delay={i * 0.08} className="h-full">
               <div role="listitem" className="group flex h-full flex-col bg-background p-7 transition-colors duration-500 hover:bg-card sm:p-8">
                 <span className="text-display text-[3.5rem] text-foreground/15 transition-colors duration-500 group-hover:text-accent">

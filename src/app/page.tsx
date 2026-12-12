@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowDown, ArrowRight, CalendarCheck, Clock, Tag, TrendingUp } from "lucide-react";
+import { ArrowDown, ArrowRight, CalendarCheck, Clock, Sparkles, Tag, TrendingUp } from "lucide-react";
 import { AnalyticsBeacon } from "@/components/AnalyticsBeacon";
 import { HeroForm } from "@/components/landing/HeroForm";
 // HeroLaptopDemo (diagnostic mockup) is kept in components/landing for reuse further down the page.
@@ -21,6 +21,11 @@ import { CtaTrackedButton } from "@/components/landing/CtaTrackedButton";
 import { SectionHeading } from "@/components/landing/SectionHeading";
 import { StaggerWords } from "@/components/landing/StaggerWords";
 import { ResumeAnalysisBanner } from "@/components/analyze/ResumeAnalysisBanner";
+import { HeroTransformVisual } from "@/components/landing/HeroTransformVisual";
+import { TransformDeliverables } from "@/components/landing/TransformDeliverables";
+import { LandingVersionMark } from "@/components/landing/LandingVersionMark";
+import { landingExperience } from "@/lib/landingExperience";
+import { proSalesOpen } from "@/lib/proOffer";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -41,6 +46,16 @@ const CHECKS = [
   "Gratuit pour commencer",
   "Résultat en quelques instants",
   "Aucune connexion Airbnb",
+];
+
+// Transformation landing (lib/landingExperience.ts "transform_v1"): the reassurance, steps and answers that change.
+const TX_CHECKS = ["Gratuit pour commencer", "Transformation automatique", "Aucune connexion Airbnb nécessaire"];
+
+const TX_STEPS = [
+  { n: "01", title: "Colle ton lien Airbnb", text: "On récupère les photos, le titre et la description de ton annonce, comme un voyageur les voit." },
+  { n: "02", title: "GuestMirror transforme ton annonce", text: "Photos retouchées, nouvelle couverture, galerie réorganisée, titre et description réécrits." },
+  { n: "03", title: "Découvre l'aperçu gratuitement", text: "Compare ton annonce actuelle et ton annonce optimisée, côte à côte." },
+  { n: "04", title: "Récupère tout, prêt à publier", text: "Photos à télécharger, textes à copier-coller : tu publies toi-même en quelques minutes." },
 ];
 
 const FAQ = [
@@ -66,11 +81,41 @@ const FAQ = [
   },
 ];
 
+const TX_FAQ = [
+  FAQ[0],
+  {
+    q: `${BRAND_NAME} modifie-t-il mon annonce sur Airbnb ?`,
+    a: `Non, jamais. ${BRAND_NAME} ne se connecte pas à ton compte. Tu récupères les photos retouchées, le titre, la description et l'ordre des photos, puis tu les publies toi-même en quelques copier-coller.`,
+  },
+  {
+    q: "Les photos sont-elles modifiées par une IA qui invente des choses ?",
+    a: "Non. Le studio photo améliore la lumière, les couleurs, le contraste et la netteté de tes propres photos. Il n'ajoute ni ne retire aucun objet, meuble ou équipement.",
+  },
+  FAQ[2],
+  {
+    q: `Est-ce que ${BRAND_NAME} garantit plus de réservations ?`,
+    a: `Non. ${BRAND_NAME} rend ton annonce plus claire et plus attractive pour les voyageurs. Il ne prédit ni ne garantit un nombre de clics ou de réservations.`,
+  },
+  {
+    q: "Combien ça coûte ?",
+    a: "L'aperçu de ton annonce optimisée est gratuit. 7,90 € en paiement unique pour récupérer l'annonce complète (photos retouchées, titre, description, ordre des photos), ou 89 € une seule fois pour l'accès à vie, avec des analyses illimitées et sans abonnement." +
+      (proSalesOpen()
+        ? " Pour les conciergeries, GuestMirror Pro : 34,90 €/mois, 20 analyses par mois."
+        : " Pour les conciergeries, GuestMirror Pro (34,90 €/mois, 20 analyses par mois) arrive bientôt."),
+  },
+];
+
 export default async function LandingPage() {
   const showcaseItems = await getShowcaseItems();
+  const version = landingExperience();
+  const tx = version === "transform_v1";
+  const faq = tx ? TX_FAQ : FAQ;
+  const checks = tx ? TX_CHECKS : CHECKS;
 
   return (
     <div className="grain">
+      {/* Before the beacon: its effect runs first, so landing_view already carries landing_version. */}
+      <LandingVersionMark version={version} />
       <AnalyticsBeacon event="landing_view" />
 
       {/* Renders nothing unless this browser started an analysis it never
@@ -93,8 +138,12 @@ export default async function LandingPage() {
             <div className="hidden sm:block">
             <Reveal y={8}>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card/70 px-3.5 py-2 text-[12.5px] backdrop-blur max-sm:gap-[clamp(3px,1.2vw,6px)] max-sm:px-[clamp(9px,3.4vw,14px)] max-sm:py-1.5 max-sm:text-[clamp(10.5px,3vw,12.5px)] sm:gap-2 sm:px-4 sm:text-[14px]">
-                <TrendingUp aria-hidden size={15} strokeWidth={2.4} className="text-accent" />
-                <span className="font-semibold text-foreground">L&apos;assistant des hôtes Airbnb</span>
+                {tx ? (
+                  <Sparkles aria-hidden size={15} strokeWidth={2.4} className="text-accent" />
+                ) : (
+                  <TrendingUp aria-hidden size={15} strokeWidth={2.4} className="text-accent" />
+                )}
+                <span className="font-semibold text-foreground">{tx ? "L'assistant IA des hôtes Airbnb" : "L'assistant des hôtes Airbnb"}</span>
               </span>
             </Reveal>
             </div>
@@ -102,19 +151,28 @@ export default async function LandingPage() {
             {/* Mobile first (Instagram traffic): compact type and spacing so the
                 link field and the CTA stay above the fold on small phones. */}
             <StaggerWords
-              className="text-display mt-1 text-balance text-[clamp(1.55rem,7.5vw,2.1rem)] leading-[1.05] text-foreground sm:mt-7 sm:text-[3.6rem] lg:text-[3.2rem] lg:leading-[1.04] xl:text-[3.55rem]"
-              segments={[
-                { text: "Moins de nuits vides." },
-                { text: "Plus de réservations.", em: true, br: true },
-              ]}
+              className={`text-display mt-1 text-balance text-[clamp(1.55rem,7.5vw,2.1rem)] leading-[1.05] text-foreground sm:mt-7 sm:text-[3.6rem] lg:leading-[1.04] ${
+                tx ? "lg:text-[2.85rem] xl:text-[3.15rem]" : "lg:text-[3.2rem] xl:text-[3.55rem]"
+              }`}
+              segments={
+                tx
+                  ? [{ text: "Transforme ton annonce Airbnb pour attirer" }, { text: "plus de voyageurs.", em: true }]
+                  : [
+                      { text: "Moins de nuits vides." },
+                      { text: "Plus de réservations.", em: true, br: true },
+                    ]
+              }
             />
 
             <Reveal delay={0.38}>
               <p className="mx-auto mt-2 max-w-[21rem] text-pretty text-[13.5px] leading-[1.45] text-foreground/65 sm:mt-6 sm:max-w-lg sm:text-lg sm:leading-relaxed sm:text-muted lg:mx-0">
-                Optimise ton annonce Airbnb pour attirer plus de voyageurs, sans avoir à brader tes nuits.
+                {tx
+                  ? "Colle le lien de ton annonce. GuestMirror retouche tes photos, réécrit ton titre et ta description, et te prépare une annonce optimisée, prête à publier."
+                  : "Optimise ton annonce Airbnb pour attirer plus de voyageurs, sans avoir à brader tes nuits."}
               </p>
             </Reveal>
 
+            {!tx && (
             <Reveal delay={0.42}>
               <ul className="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 sm:mt-6 sm:gap-2 lg:justify-start">
                 {HERO_BENEFITS.map(({ icon: Icon, text }) => (
@@ -128,9 +186,10 @@ export default async function LandingPage() {
                 ))}
               </ul>
             </Reveal>
+            )}
 
-            <Reveal delay={0.45} className="mt-3 flex w-full justify-center sm:mt-9 lg:block">
-              <HeroForm />
+            <Reveal delay={0.45} className={`flex w-full justify-center lg:block ${tx ? "mt-4 sm:mt-8" : "mt-3 sm:mt-9"}`}>
+              <HeroForm ctaLabel={tx ? "Transformer mon annonce" : undefined} />
             </Reveal>
             {/* Phones: shown after the visual instead (first screen). */}
             <div className="hidden sm:block">
@@ -145,7 +204,7 @@ export default async function LandingPage() {
             <div className="hidden lg:block">
             <Reveal delay={0.55} className="mt-9 flex flex-col items-center gap-5 lg:items-start">
                 <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-muted lg:justify-start">
-                  {CHECKS.map((c) => (
+                  {checks.map((c) => (
                     <li key={c} className="inline-flex items-center gap-2">
                       <span aria-hidden className="h-1 w-1 rounded-full bg-accent" />
                       {c}
@@ -165,6 +224,34 @@ export default async function LandingPage() {
             </div>
           </div>
 
+          {/* Transformation visual: not inside a Reveal (it would stay invisible until hydration and delay the largest
+              paint); it animates itself in CSS. */}
+          <div className={tx ? "flex flex-col items-center gap-3" : "hidden"}>
+            {tx && <HeroTransformVisual />}
+            {tx && (
+              <div className="mt-1 flex flex-col items-center gap-3 lg:hidden">
+                <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12.5px] text-muted">
+                  {checks.map((c) => (
+                    <li key={c} className="inline-flex items-center gap-1.5">
+                      <span aria-hidden className="h-1 w-1 rounded-full bg-accent" />
+                      {c}
+                    </li>
+                  ))}
+                </ul>
+                <div className="sm:hidden">
+                  <HeroAnalysesProof />
+                </div>
+                <a
+                  href="#methode"
+                  className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground/80 transition-colors hover:text-foreground"
+                >
+                  Voir comment ça marche
+                  <ArrowDown size={14} className="transition-transform duration-300 group-hover:translate-y-0.5" />
+                </a>
+              </div>
+            )}
+          </div>
+          {!tx && (
           <Reveal delay={0.25} y={24} className="flex flex-col items-center gap-3">
             <HeroBookingVisual />
             {/* Phones: the social proof, below the visual so the first screen
@@ -183,6 +270,7 @@ export default async function LandingPage() {
               </a>
             </div>
           </Reveal>
+          )}
         </div>
       </section>
 
@@ -190,18 +278,30 @@ export default async function LandingPage() {
 
       {/* 01 — the report */}
       <div id="exemple" className="scroll-mt-24">
-        <ReportMockup />
+        {tx ? <TransformDeliverables /> : <ReportMockup />}
       </div>
 
       {/* 02 — method */}
       <div id="methode" className="scroll-mt-24">
         <span id="comment-ca-marche" className="block scroll-mt-24" aria-hidden />
-        <StepsShowcase />
+        {tx ? (
+          <StepsShowcase
+            steps={TX_STEPS}
+            title={
+              <>
+                4 étapes. <em>Zéro retouche à faire.</em>
+              </>
+            }
+            description="Pas de connexion Airbnb, pas de logiciel photo : colle ton lien, GuestMirror prépare ton annonce optimisée."
+          />
+        ) : (
+          <StepsShowcase />
+        )}
         <WhatWeSee />
       </div>
 
       {/* 03 — progression (dark) */}
-      <BeforeAfterShowcase />
+      {!tx && <BeforeAfterShowcase />}
 
       {/* 04 — illustrative cases */}
       <CaseStudiesCarousel />
@@ -214,11 +314,21 @@ export default async function LandingPage() {
             label="Tarifs"
             align="center"
             title={
-              <>
-                Découvre exactement <em>quoi améliorer</em>
-              </>
+              tx ? (
+                <>
+                  Récupère ton annonce <em>prête à publier</em>
+                </>
+              ) : (
+                <>
+                  Découvre exactement <em>quoi améliorer</em>
+                </>
+              )
             }
-            description="Un rapport pour ton annonce, un accès à vie sans abonnement, ou GuestMirror Pro pour les conciergeries."
+            description={
+              tx
+                ? "L'aperçu est gratuit. Ensuite : une annonce, un accès à vie sans abonnement, ou GuestMirror Pro pour les conciergeries."
+                : "Un rapport pour ton annonce, un accès à vie sans abonnement, ou GuestMirror Pro pour les conciergeries."
+            }
           />
         </div>
         <Reveal className="mx-auto mt-14 max-w-5xl px-5 text-center">
@@ -232,7 +342,7 @@ export default async function LandingPage() {
                 className="btn-sheen mt-6 w-full whitespace-normal text-[15px] sm:text-base"
                 ctaLocation="pricing_one_time"
               >
-                Analyser mon annonce gratuitement
+                {tx ? "Transformer mon annonce" : "Analyser mon annonce gratuitement"}
               </CtaTrackedButton>
             }
             proAction={
@@ -285,7 +395,7 @@ export default async function LandingPage() {
             description={`Tout ce qu'il faut savoir avant de tester ton annonce avec ${BRAND_NAME}.`}
           />
           <Reveal delay={0.1}>
-            <FAQAccordion items={FAQ} />
+            <FAQAccordion items={faq} />
           </Reveal>
         </div>
       </section>
@@ -301,7 +411,9 @@ export default async function LandingPage() {
               Et <em className="text-accent">ton annonce</em> ?
             </h2>
             <p className="mx-auto mt-5 max-w-md text-lg text-muted">
-              Découvre ce qu&apos;un voyageur voit pendant ses premières secondes.
+              {tx
+                ? "Découvre gratuitement à quoi elle pourrait ressembler une fois optimisée."
+                : "Découvre ce qu'un voyageur voit pendant ses premières secondes."}
             </p>
             <CtaTrackedButton
               href="/analyze"
@@ -309,10 +421,12 @@ export default async function LandingPage() {
               className="btn-sheen group mt-9 gap-2"
               ctaLocation="final_cta"
             >
-              Faire le test des 5 secondes
+              {tx ? "Transformer mon annonce" : "Faire le test des 5 secondes"}
               <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-0.5" />
             </CtaTrackedButton>
-            <p className="mt-4 text-xs text-muted-2">Gratuit pour commencer • Résultat en quelques instants</p>
+            <p className="mt-4 text-xs text-muted-2">
+              {tx ? "Gratuit pour commencer • Aucune connexion Airbnb nécessaire" : "Gratuit pour commencer • Résultat en quelques instants"}
+            </p>
           </Reveal>
         </div>
       </section>

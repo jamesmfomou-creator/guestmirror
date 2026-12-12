@@ -308,6 +308,24 @@ export function setTxLayout(layout: string | null) {
 }
 
 /**
+ * Landing page version the visitor arrived through (lib/landingExperience.ts), kept for the browser session so every
+ * later event of the funnel (analysis, result, checkout) can be compared by landing version.
+ */
+const LANDING_KEY = "gm_landing_version";
+export function setLandingVersion(version: string) {
+  try {
+    sessionStorage.setItem(LANDING_KEY, version);
+  } catch {}
+}
+function landingVersion(): string | undefined {
+  try {
+    return sessionStorage.getItem(LANDING_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Internal traffic (the owner's own tests): opening any page with ?gm_internal=1 marks this browser, ?gm_internal=0
  * unmarks it. Every event then carries internal: true, to be excluded from commercial statistics.
  */
@@ -349,6 +367,7 @@ export function track(event: AnalyticsEvent, props?: Props) {
     // Free result version: compare before/after periods, never mix them.
     result_version: resultVersionOverride ?? RESULT_VERSION,
     tx_layout: txLayout ?? undefined,
+    landing_version: landingVersion(),
     internal: isInternalTraffic() || undefined,
     // Journey version (onboarding + loader + free result framing).
     journey_version: JOURNEY_VERSION,
