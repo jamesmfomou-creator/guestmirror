@@ -51,8 +51,14 @@ function segments() {
   return out;
 }
 
-function Calendar() {
+/**
+ * The phone calendar. `fresh` = indexes in BOOKINGS that arrive later (transformation hero, mobile): their nights
+ * start free and their bars sweep in after the photo retouch (CSS .htx-book, globals.css).
+ */
+export function Calendar({ fresh = [] }: { fresh?: number[] } = {}) {
   const segs = segments();
+  /** Order (0, 1, …) in which a later booking arrives, or -1 if this night is not one of them. */
+  const freshOrder = (day: number) => fresh.findIndex((k) => day >= BOOKINGS[k][0] && day <= BOOKINGS[k][1]);
   return (
     <div className="flex h-full flex-col bg-white px-[1.1em] pt-[1.1em] pb-[1em] text-neutral-900">
       {/* status bar */}
@@ -86,14 +92,23 @@ function Calendar() {
               const day = row * 7 + col - FIRST_COL + 1;
               if (day < 1 || day > DAYS) return <span key={col} />;
               const free = !isBooked(day);
+              const order = freshOrder(day);
               return (
                 <span
                   key={col}
-                  className={`rounded-[0.55em] pt-[0.3em] pl-[0.4em] text-left text-[0.8em] font-semibold ${
+                  className={`relative rounded-[0.55em] pt-[0.3em] pl-[0.4em] text-left text-[0.8em] font-semibold ${
                     free ? "border border-dashed border-neutral-300 bg-white text-neutral-500" : "bg-neutral-50 text-neutral-700"
                   }`}
                 >
-                  {day}
+                  {/* A night booked later: shown free (dashed) until its booking arrives. */}
+                  {order >= 0 && (
+                    <span
+                      aria-hidden
+                      className="htx-gap absolute inset-0 rounded-[0.55em] border border-dashed border-neutral-300 bg-white"
+                      style={{ animationDelay: `${3.6 + order * 0.45}s` }}
+                    />
+                  )}
+                  <span className="relative">{day}</span>
                 </span>
               );
             })}
@@ -103,13 +118,14 @@ function Calendar() {
               .map((s) => (
                 <span
                   key={`${s.k}-${s.c0}`}
-                  className={`absolute bottom-[0.35em] flex h-[1.45em] items-center overflow-hidden px-[0.55em] text-[0.68em] font-semibold whitespace-nowrap text-white shadow-[0_0.3em_0.7em_-0.3em_rgba(217,103,63,0.7)] ${
-                    s.k % 2 ? "bg-gradient-to-r from-[#e2774d] to-[#ef9a6e]" : "bg-gradient-to-r from-[#d0582f] to-[#e57f52]"
-                  } ${s.start ? "rounded-l-full" : ""} ${s.end ? "rounded-r-full" : ""}`}
                   style={{
                     left: `calc(${(s.c0 / 7) * 100}% + ${s.start ? "0.35em" : "0em"})`,
                     width: `calc(${((s.c1 - s.c0 + 1) / 7) * 100}% - ${(s.start ? 0.35 : 0) + (s.end ? 0.35 : 0)}em)`,
+                    ...(fresh.includes(s.k) ? { animationDelay: `${3.6 + fresh.indexOf(s.k) * 0.45}s` } : {}),
                   }}
+                  className={`${fresh.includes(s.k) ? "htx-book " : ""}absolute bottom-[0.35em] flex h-[1.45em] items-center overflow-hidden px-[0.55em] text-[0.68em] font-semibold whitespace-nowrap text-white shadow-[0_0.3em_0.7em_-0.3em_rgba(217,103,63,0.7)] ${
+                    s.k % 2 ? "bg-gradient-to-r from-[#e2774d] to-[#ef9a6e]" : "bg-gradient-to-r from-[#d0582f] to-[#e57f52]"
+                  } ${s.start ? "rounded-l-full" : ""} ${s.end ? "rounded-r-full" : ""}`}
                 >
                   {s.start && s.c1 - s.c0 >= 2 ? `${s.nights} nuits` : ""}
                 </span>

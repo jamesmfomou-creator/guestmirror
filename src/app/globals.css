@@ -492,3 +492,11 @@ a:focus-visible .gm-ticker {
 @media (prefers-reduced-motion: reduce) {
   .htx * { animation: none !important; }
 }
+
+/* Transformation hero, phones: the later bookings of the calendar arrive after the retouch (HeroTransformVisual). */
+@keyframes htx-book { from { transform: scaleX(0); opacity: 0.4; } }
+.htx-book { transform-origin: left center; animation: htx-book 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.htx-gap { opacity: 0; animation: htx-out 0.3s ease-out backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .htx-book, .htx-gap { animation: none !important; }
+}
