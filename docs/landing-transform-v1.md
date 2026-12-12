@@ -85,3 +85,30 @@ Conditions: Chromium, 4G, CPU slowed 4×, 390 px.
 - Production figure checked once on guestmirror.fr (2026-12-12): "Déjà plus de 1 000 analyses réalisées", the real count rounded down.
 - Visual: the same-photo apartment is kept (owner's choice). The advisor's "Ancienne couverture" note was about the villa inset, which no longer exists.
 - Captures: ~/Desktop/guestmirror-landing-transformation/v3-retours-conseiller-2/.
+
+## Hero "wow" pass (commits 44eb73c, 8e9da3e)
+
+Brief: improve only the hero visual. Title, subtitle, CTA, proof, funnel, pricing and paywall are unchanged.
+
+- Photo: Pexels 30767888, a loft bedroom in Santa Teresa, Brazil, by Jonathan Borba.
+  - Chosen from about 70 Pexels candidates, each run through the real studio.
+  - Studio impact 73 (the previous photo scored 40). Mean luminance goes from 99 to 131 (the previous photo: 157 to 161).
+  - Same frame and same crop for before and after. Nothing added or removed.
+  - Rejected: a watermarked 3D render (impact 87), and a bedroom where the studio created a green-cyan halo above a lamp (Pexels 40080688, worth a look as a studio edge case).
+- Slider (HeroCompareSlider, client component):
+  - The CSS animation (`@property --htx-pos`) starts with the first paint, before hydration:
+    - 0.6 s: the original photo;
+    - then a sweep until the whole photo is retouched;
+    - then the handle settles in the middle (about 3.8 s).
+  - Then the "Optimisée" label, the new title (3.1 s), the description (3.4 s), the badge "Plus lumineuse · contraste renforcé" (3.85 s) and the chips (from 4.1 s).
+  - Manual control: drag anywhere on the photo with mouse, pen or finger (`touch-action: pan-y` keeps vertical scrolling), or use the arrow keys / Home / End on the handle (role="slider").
+  - The first interaction stops the animation.
+  - With reduced motion, the slider rests at 50 % and everything shows at once.
+  - The handle moves with a transform on a full-size track, so CLS is 0. The first version moved it with `left`, which gave CLS 0.018.
+- Measured on staging (Chromium, 4G, CPU slowed 4×, 390 px):
+  - hero images 202 KB, CLS 0;
+  - LCP 1.2–3.2 s depending on the run, following FCP (0.7–2.0 s), i.e. server variance;
+  - no overflow from 360 to 1440 px; form above the fold.
+- Not tested: WebKit / iOS Safari and a real touch drag. On iOS, check that the vertical scroll over the photo stays smooth.
+- Known, not from this change: a hydration warning in dev on the HeroForm input (`caret-color`).
+- Deliverables: ~/Desktop/guestmirror-landing-transformation/v4-effet-waouh/ (captures, 3 GIF demos, the studio's original/retouched pair).
