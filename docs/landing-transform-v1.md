@@ -74,3 +74,14 @@ Conditions: Chromium, 4G, CPU slowed 4×, 390 px.
   - set to 1000 on guestmirror-staging;
   - never set in production; remove it during the staging cleanup.
 - Captures: ~/Desktop/guestmirror-landing-transformation/v2-retours-conseiller/.
+
+## Advisor feedback, round 2 (commit bb6309f)
+
+- Title back to "Transforme ton annonce Airbnb pour attirer **plus de voyageurs.**". This was the owner's choice: the advisor's new mockup used this title.
+- Subtitle (all sizes): "Colle le lien de ton Airbnb. GuestMirror optimise tes photos, ton titre et ta description pour te livrer une annonce prête à publier."
+- Under the CTA:
+  - first the proof, as plain text with a shield icon;
+  - then "Gratuit pour commencer · Sans connexion Airbnb" in muted text.
+- Production figure checked once on guestmirror.fr (2026-12-12): "Déjà plus de 1 000 analyses réalisées", the real count rounded down.
+- Visual: the same-photo apartment is kept (owner's choice). The advisor's "Ancienne couverture" note was about the villa inset, which no longer exists.
+- Captures: ~/Desktop/guestmirror-landing-transformation/v3-retours-conseiller-2/.
