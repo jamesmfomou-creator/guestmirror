@@ -7,7 +7,9 @@
 // (lib/admin/weeklyComparison.ts), never mixed with the periods before.
 export const PRODUCT_VERSION = "guestmirror_v3";
 
-export const V3_LAUNCHED_AT = "2026-12-12T15:30:00+01:00";
+// Production deployment guestmirror-58sjx4mpw (main 7859942), created 14:29:30 Paris, Ready ~14:30:05; first full
+// minute after it. This is also when the paywall plan experiment was closed (lib/experimentFreeze.ts).
+export const V3_LAUNCHED_AT = "2026-12-12T14:31:00+01:00";
 
 // Commercial statistics exclude the owner's tests: browsers marked with ?gm_internal=1 (event metadata
 // internal: true) and test addresses (same patterns as the landing's analyses count, lib/store.ts).
