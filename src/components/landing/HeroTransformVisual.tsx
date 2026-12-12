@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck, Check, Sparkles, TrendingUp } from "lucide-react";
+import { CalendarCheck, Check, Sparkles, TrendingUp } from "lucide-react";
 import { Calendar } from "./HeroBookingVisual";
 import { HeroCompareSlider } from "./HeroCompareSlider";
 
@@ -50,87 +50,28 @@ function Pic({
 
 const BEFORE_TITLE = "Chambre double";
 const AFTER_TITLE = "Loft chaleureux : lit double, briques apparentes et poutre en bois";
-const AFTER_DESCRIPTION =
-  "Grand lit double au linge blanc, mur en briques apparentes et décoration artisanale. Penderie ouverte, télévision et climatisation pour un séjour confortable.";
 const CHIPS = ["Photos retouchées", "Titre optimisé", "Description réécrite"];
-const SIZES = "(min-width: 1280px) 26rem, (min-width: 640px) 30rem, 92vw";
 const PHOTO = "loft-chambre";
-
-/** The current listing (desktop only: left card). */
-function BeforeCard() {
-  return (
-    <div className="htx-before rounded-[22px] border border-border bg-card p-3 shadow-[0_24px_50px_-36px_rgba(21,18,14,0.45)]">
-      <span className="inline-flex rounded-full bg-background-alt px-2.5 py-1 text-[11.5px] font-semibold text-muted">Avant GuestMirror</span>
-      <div className="mt-2.5 aspect-[4/3] overflow-hidden rounded-[14px] bg-background-alt">
-        <Pic name={`${PHOTO}-avant`} widths={[640, 1080]} sizes="(min-width: 1280px) 15rem, 50vw" alt="Annonce avant GuestMirror : la photo d'origine de la chambre" priority />
-      </div>
-      <p className="mt-2.5 truncate text-[14px] font-medium text-foreground/80">{BEFORE_TITLE}</p>
-      <div className="mt-2 space-y-1.5" aria-hidden>
-        <div className="h-1.5 w-full rounded-full bg-border/80" />
-        <div className="h-1.5 w-3/4 rounded-full bg-border/80" />
-        <div className="h-1.5 w-1/2 rounded-full bg-border/80" />
-      </div>
-    </div>
-  );
-}
-
-/** The optimised listing: the dominant card, built around the before/after slider. */
-function AfterCard() {
-  return (
-    <div className="htx-after relative rounded-[26px] border border-accent/45 bg-card p-3.5 shadow-[0_40px_80px_-40px_rgba(217,103,63,0.55),0_2px_8px_-2px_rgba(21,18,14,0.08)] sm:p-4">
-      <div className="relative h-7">
-        <span className="htx-label-before absolute inset-y-0 left-0 inline-flex items-center rounded-full bg-background-alt px-2.5 text-[12px] font-semibold text-muted">
-          Avant GuestMirror
-        </span>
-        <span className="htx-label-after absolute inset-y-0 left-0 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-[12px] font-semibold text-accent-hover">
-          <Sparkles aria-hidden size={13} /> Optimisée avec GuestMirror
-        </span>
-      </div>
-      <div className="relative mt-2.5 aspect-[4/3] overflow-hidden rounded-[16px] bg-background-alt">
-        <HeroCompareSlider
-          before={<Pic name={`${PHOTO}-avant`} widths={[640, 1080, 1600]} sizes={SIZES} alt="La photo d'origine de la chambre" priority />}
-          after={<Pic name={`${PHOTO}-gm`} widths={[640, 1080, 1600]} sizes={SIZES} alt="La même photo retouchée par le studio GuestMirror : plus lumineuse, contraste renforcé" priority />}
-        >
-          <span aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-black/60 px-2.5 py-1 text-[11.5px] font-semibold text-white backdrop-blur">
-            Avant
-          </span>
-          <span aria-hidden className="htx-tag-after pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-accent px-2.5 py-1 text-[11.5px] font-semibold text-white shadow-sm">
-            Après
-          </span>
-          <span className="htx-badge pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-white/92 px-2.5 py-1 text-[11.5px] font-semibold text-foreground shadow-sm backdrop-blur">
-            <Check aria-hidden size={12} strokeWidth={3} className="text-accent" /> Plus lumineuse · contraste renforcé
-          </span>
-        </HeroCompareSlider>
-      </div>
-      <div className="relative mt-3">
-        <p className="htx-title-before absolute inset-x-0 top-0 truncate text-[15.5px] font-medium text-foreground/70" aria-hidden>
-          {BEFORE_TITLE}
-        </p>
-        <p className="htx-title-after text-[15.5px] font-semibold leading-snug text-foreground sm:text-[17px]">{AFTER_TITLE}</p>
-      </div>
-      <p className="htx-desc mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-muted sm:text-[13.5px]">{AFTER_DESCRIPTION}</p>
-    </div>
-  );
-}
-
 
 /** Bookings of the calendar (HeroBookingVisual BOOKINGS) that arrive after the retouch: 11-13, 20-23, 30-31 July. */
 const LATE_BOOKINGS = [2, 4, 6];
 
 /**
- * Phones and tablets (< lg): the optimised listing (before/after slider, same animation) in front of a phone whose
+ * Every screen size (desktop since 2026-12-12 evening, owner's request): the optimised listing (before/after slider, same animation) in front of a phone whose
  * calendar fills up once the photo is retouched -- the result a host wants: fewer empty nights. One flat composition
  * scaled as a whole (1em = width / 40, container query units); the phone's tilt is ONE transform (WebKit). An
  * illustration, captioned as such: no booking is promised.
  */
 function MobileComposition() {
   return (
-    <div className="@container relative mx-auto w-full max-sm:w-[clamp(17rem,calc(100svh-24.5rem),100%)] sm:max-w-[30rem]">
+    <div className="@container relative mx-auto w-full max-sm:w-[clamp(17rem,calc(100svh-24.5rem),100%)] sm:max-w-[30rem] lg:max-w-[32rem] xl:max-w-[37rem]">
       <div className="relative aspect-square" style={{ fontSize: "calc(100cqw / 40)" }}>
         <div
           aria-hidden
           className="pointer-events-none absolute inset-[-6%] -z-10 bg-[radial-gradient(closest-side,rgba(255,160,120,0.38),rgba(255,190,165,0.14)_62%,transparent)]"
         />
+
+        <p className="absolute top-[4%] left-[1%] text-[max(10.5px,0.9em)] font-medium text-muted">Illustration du résultat recherché</p>
 
         {/* Phone with the booking calendar, behind the listing */}
         <div className="htx-before absolute top-0 right-[1%] w-[50%]">
@@ -157,8 +98,8 @@ function MobileComposition() {
           </div>
           <div className="relative mt-[0.6em] aspect-[4/3] overflow-hidden rounded-[1em] bg-background-alt">
             <HeroCompareSlider
-              before={<Pic name={`${PHOTO}-avant`} widths={[640, 1080]} sizes="62vw" alt="La photo d'origine de la chambre" priority />}
-              after={<Pic name={`${PHOTO}-gm`} widths={[640, 1080]} sizes="62vw" alt="La même photo retouchée par le studio GuestMirror : plus lumineuse, contraste renforcé" priority />}
+              before={<Pic name={`${PHOTO}-avant`} widths={[640, 1080]} sizes="(min-width: 1280px) 22rem, (min-width: 640px) 18rem, 62vw" alt="La photo d'origine de la chambre" priority />}
+              after={<Pic name={`${PHOTO}-gm`} widths={[640, 1080]} sizes="(min-width: 1280px) 22rem, (min-width: 640px) 18rem, 62vw" alt="La même photo retouchée par le studio GuestMirror : plus lumineuse, contraste renforcé" priority />}
             >
               <span aria-hidden className="pointer-events-none absolute top-[0.55em] left-[0.55em] rounded-full bg-black/60 px-[0.6em] py-[0.2em] text-[0.9em] font-semibold text-white">
                 Avant
@@ -206,41 +147,24 @@ function MobileComposition() {
 
 export function HeroTransformVisual() {
   return (
-    <figure className="htx relative mx-auto w-full max-w-[31rem] xl:max-w-[46rem]">
-      <div className="lg:hidden">
-        <MobileComposition />
-      </div>
-      <div className="relative hidden items-center gap-4 lg:grid xl:grid-cols-[minmax(0,0.72fr)_auto_minmax(0,1.28fr)] xl:gap-3">
-        <div className="hidden xl:block">
-          <BeforeCard />
-        </div>
-        <div className="hidden xl:flex xl:justify-center" aria-hidden>
-          <span className="htx-arrow grid h-11 w-11 place-items-center rounded-full bg-accent text-white shadow-[0_12px_28px_-10px_rgba(217,103,63,0.9)]">
-            <ArrowRight size={19} strokeWidth={2.4} />
-          </span>
-        </div>
-        <AfterCard />
-      </div>
-      {/* What was done, lighting up in order. */}
-      <ul className="mt-4 hidden flex-wrap lg:flex justify-center gap-1.5 xl:mt-5 xl:gap-2" aria-label="Ce que GuestMirror a fait sur cette annonce">
+    <figure className="htx relative mx-auto w-full max-w-[31rem] lg:max-w-[34rem] xl:max-w-[40rem]">
+      <MobileComposition />
+      {/* What was done, lighting up in order (from tablets). */}
+      <ul className="mt-5 hidden flex-wrap justify-center gap-2 sm:flex" aria-label="Ce que GuestMirror a fait sur cette annonce">
         {CHIPS.map((c, i) => (
           <li
             key={c}
-            className="htx-chip inline-flex items-center gap-1 rounded-full border border-accent/25 bg-card px-2.5 py-1 text-[12px] font-semibold text-accent-hover shadow-sm sm:text-[12.5px]"
+            className="htx-chip inline-flex items-center gap-1 rounded-full border border-accent/25 bg-card px-2.5 py-1 text-[12.5px] font-semibold text-accent-hover shadow-sm"
             style={{ animationDelay: `${4.1 + i * 0.18}s` }}
           >
             <Check aria-hidden size={12} strokeWidth={3} /> {c}
           </li>
         ))}
       </ul>
-      <figcaption className="mt-3 text-center text-[11.5px] leading-snug text-muted-2 max-lg:hidden">
-        Exemple illustratif : la même photo libre de droits (Jonathan Borba, Pexels) avant et après le studio GuestMirror,
-        sans rien ajouter ni retirer. Fais glisser le curseur pour comparer. Titre et description rédigés pour
-        l&apos;exemple.
-      </figcaption>
-      <figcaption className="mt-4 text-center text-[11px] leading-snug text-muted-2 lg:hidden">
-        Illustration : la même photo libre de droits (Jonathan Borba, Pexels) avant et après le studio GuestMirror,
-        sans rien ajouter ni retirer. Calendrier et réservation fictifs : aucune réservation n&apos;est garantie.
+      <figcaption className="mx-auto mt-4 max-w-[34rem] text-center text-[11px] leading-snug text-muted-2 sm:text-[11.5px]">
+        Illustration du résultat recherché : la même photo libre de droits (Jonathan Borba, Pexels) avant et après le
+        studio GuestMirror, sans rien ajouter ni retirer. GuestMirror ne gère pas tes réservations : calendrier et
+        réservation fictifs, aucune réservation n&apos;est garantie.
       </figcaption>
     </figure>
   );

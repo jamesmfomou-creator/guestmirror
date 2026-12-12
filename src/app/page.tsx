@@ -157,7 +157,13 @@ export default async function LandingPage() {
               }`}
               segments={
                 tx
-                  ? [{ text: "Transforme ton annonce Airbnb pour attirer" }, { text: "plus de voyageurs.", em: true }]
+                  ? [
+                      // Balanced lines; the accent part is never split (advisor, 2026-12-12).
+                      { text: "Transforme ton" },
+                      { text: "annonce Airbnb", br: true },
+                      { text: "pour attirer", br: true },
+                      { text: "plus de voyageurs.", em: true, br: true },
+                    ]
                   : [
                       { text: "Moins de nuits vides." },
                       { text: "Plus de réservations.", em: true, br: true },
