@@ -12,7 +12,7 @@ import { HeroAnalysesProof } from "@/components/landing/HeroAnalysesProof";
 import { ScrollingShowcase } from "@/components/landing/ScrollingShowcase";
 import { CaseStudiesCarousel } from "@/components/landing/CaseStudiesCarousel";
 import { getShowcaseItems } from "@/lib/showcase";
-import { LifetimePromoCards } from "@/components/promo/LifetimePromoCards";
+import { OfferComparison } from "@/components/pricing/OfferComparison";
 import { ProComingSoon } from "@/components/pricing/ProComingSoon";
 import { FAQAccordion } from "@/components/landing/FAQAccordion";
 import { Reveal } from "@/components/landing/Reveal";
@@ -337,42 +337,27 @@ export default async function LandingPage() {
             }
           />
         </div>
-        <Reveal className="mx-auto mt-14 max-w-5xl px-5 text-center">
+        <Reveal className="mx-auto mt-14 max-w-[70rem] px-5 text-center">
           {/* Every CTA starts with a free analysis; the offer is chosen on the
               diagnostic page (the paywall), where checkout happens. */}
-          <LifetimePromoCards
+          <OfferComparison
             oneTimeAction={
               <CtaTrackedButton
                 href="/analyze"
                 size="lg"
-                className="btn-sheen mt-6 w-full whitespace-normal text-[15px] sm:text-base"
+                className="btn-sheen w-full whitespace-normal text-[15px] sm:text-base"
                 ctaLocation="pricing_one_time"
               >
                 {tx ? "Transformer mon annonce" : "Analyser mon annonce gratuitement"}
               </CtaTrackedButton>
             }
-            proAction={
-              <ProComingSoon className="mt-6" source="landing" />
-            }
+            proAction={<ProComingSoon source="landing" />}
             lifetimeAction={
               <CtaTrackedButton
                 href="/analyze"
                 size="lg"
                 variant="outline"
-                className="mt-6 w-full whitespace-normal text-[15px] sm:text-base"
-                ctaLocation="pricing_lifetime"
-              >
-                Obtenir l&apos;accès à vie
-              </CtaTrackedButton>
-            }
-            campaignProAction={
-              <ProComingSoon className="mt-6" source="landing" />
-            }
-            campaignLifetimeAction={
-              <CtaTrackedButton
-                href="/analyze"
-                size="lg"
-                className="btn-sheen mt-6 w-full whitespace-normal text-[15px] sm:text-base"
+                className="w-full whitespace-normal text-[15px] sm:text-base"
                 ctaLocation="pricing_lifetime"
               >
                 Obtenir l&apos;accès à vie
