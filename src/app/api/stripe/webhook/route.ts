@@ -100,6 +100,10 @@ async function trackServerEvent(params: {
       // never guessed. null when the payment has no checkout of its own
       // (subscription renewals) or predates these fields.
       experiment_config: checkoutMetadata?.experiment_config ?? null,
+      // Product version and internal flag of the checkout (lib/productVersion.ts): GuestMirror 3.0 sales are
+      // measured apart, the owner's test purchases are excluded. null for renewals (no checkout of their own).
+      product_version: checkoutMetadata?.product_version ?? null,
+      internal: checkoutMetadata?.internal ?? null,
       offer_card_version: checkoutMetadata?.offer_card_version ?? null,
       presentation: checkoutMetadata?.presentation ?? null,
       checkout_ab_variant: checkoutMetadata?.ab_variant ?? null,

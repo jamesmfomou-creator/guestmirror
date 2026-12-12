@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { EXPERIMENT_FREEZE } from "./experimentFreeze";
+import { EXPERIMENT_FREEZE, PAYWALL_PLAN_EXPERIMENT } from "./experimentFreeze";
+import { V3_LAUNCHED_AT } from "./productVersion";
 import { proxy } from "@/proxy";
 import { getAbVariant } from "./ab";
 import { getPaywallVariant } from "./paywallExperiment";
@@ -17,9 +18,16 @@ describe("fixed experiment configuration (paywall plan, Dec 2026)", () => {
     delete (globalThis as unknown as { document?: unknown }).document;
   });
 
-  it("is active with the owner's combination", () => {
-    // Owner's 7-day experiment: only the paywall changes (v2_plan), every other value as during the week of 23 Nov.
-    expect(EXPERIMENT_FREEZE).toMatchObject({ active: true, id: "paywall_plan_2026_12", ab: "B", paywall: "v2_plan", loader: "immersive", onboarding: "background" });
+  it("is active with the owner's combination, under the GuestMirror 3.0 period id", () => {
+    // Same fixed values as during the paywall plan experiment; the period id changed at the GuestMirror 3.0 launch.
+    expect(EXPERIMENT_FREEZE).toMatchObject({ active: true, id: "guestmirror_v3_2026_12", ab: "B", paywall: "v2_plan", loader: "immersive", onboarding: "background" });
+    expect(EXPERIMENT_FREEZE.startsAt).toBe(V3_LAUNCHED_AT);
+  });
+
+  it("the paywall plan experiment is recorded as closed early, at the GuestMirror 3.0 launch", () => {
+    expect(PAYWALL_PLAN_EXPERIMENT).toMatchObject({ id: "paywall_plan_2026_12", startsAt: "2026-12-07T16:01:00+01:00", stoppedEarly: true });
+    expect(PAYWALL_PLAN_EXPERIMENT.endedAt).toBe(V3_LAUNCHED_AT);
+    expect(Date.parse(PAYWALL_PLAN_EXPERIMENT.endedAt)).toBeLessThan(Date.parse(PAYWALL_PLAN_EXPERIMENT.plannedEndsAt));
   });
 
   it("every reader returns the fixed variant, whatever an old cookie says", () => {

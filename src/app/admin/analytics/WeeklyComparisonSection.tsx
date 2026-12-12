@@ -1,6 +1,10 @@
 import { Fragment } from "react";
 import type { Ratio, WeekStats, WeeklyComparison } from "@/lib/admin/weeklyComparison";
 import { proSalesOpenedAt } from "@/lib/proOffer";
+import { PAYWALL_PLAN_EXPERIMENT } from "@/lib/experimentFreeze";
+import { V3_LAUNCHED_AT } from "@/lib/productVersion";
+
+const paris = (iso: string) => new Date(iso).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" });
 
 const eur = (n: number | null) => (n === null ? "—" : n.toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 3 }));
 const pct = (r: Ratio) => (r.rate === null ? "—" : `${(r.rate * 100).toFixed(1).replace(".", ",")} %`);
@@ -42,16 +46,33 @@ const ROWS: Row[] = [
   { label: "CA 1ers paiements GuestMirror Pro", hint: "renouvellements comptés plus bas", kind: "eur", get: (w) => w.revenueByOffer.conciergerie },
   { label: "Renouvellements d'abonnement", hint: "hors funnel : anciens abonnés Plus / Conciergerie", kind: "n", get: (w) => w.renewals.count },
   { label: "CA renouvellements", hint: "", kind: "eur", get: (w) => w.renewals.revenue },
+
+  { group: "GuestMirror 3.0 — usage (visiteurs uniques)", label: "Transformations affichées", hint: "transformation_viewed (page résultat transformation)", kind: "n", get: (w) => w.transformationViewers },
+  { label: "Révélation vue jusqu'au bout", hint: "transformation_reveal_completed", kind: "n", get: (w) => w.transformationRevealCompleters },
+  { label: "Onglet Annonce actuelle / optimisée utilisé", hint: "transformation_side_toggled", kind: "n", get: (w) => w.sideTogglers },
+  { label: "Studio photo consulté", hint: "photo_studio_viewed", kind: "n", get: (w) => w.studioViewers },
+  { label: "Comparateur du studio manipulé", hint: "photo_studio_slider_used", kind: "n", get: (w) => w.studioSliderUsers },
+  { label: "Contenus copiés (titre, description)", hint: "transformation_copy_clicked", kind: "n", get: (w) => w.contentCopiers },
 ];
+
+function windowStatus(w: WeekStats): string {
+  if (!w.started) return "pas encore démarrée";
+  if (w.key === "experiment") return `${w.hoursCovered} h sur 168 h prévues · arrêtée avant échéance`;
+  if (w.key === "v3") return `${w.hoursCovered} h depuis le lancement`;
+  return w.hoursCovered < 168 ? `en cours : ${w.hoursCovered} h / 168 h` : "7 jours complets";
+}
 
 export function WeeklyComparisonSection({ data }: { data: WeeklyComparison }) {
   return (
     <section id="paywall-plan" className="admin-sub scroll-mt-40">
-      <h3 className="admin-h3">Paywall plan — comparaison sur 3 semaines</h3>
+      <h3 className="admin-h3">Paywall plan et GuestMirror 3.0 — comparaison par période</h3>
       <p className="admin-note">
-        Expérimentation séquentielle à 100 % (configuration <b>{data.configId}</b>,{" "}
-        {data.experimentOn ? "paywall v2_plan actif" : "paywall v2_plan non actif"}), comparée aux deux semaines précédentes.
-        Ce n&apos;est pas un test A/B : les semaines diffèrent aussi par le trafic, la saison et le Black Friday (jusqu&apos;au 30/11).
+        <b>Paywall plan (v2_plan)</b> : expérimentation séquentielle à 100 % commencée le {paris(PAYWALL_PLAN_EXPERIMENT.startsAt)}, prévue
+        jusqu&apos;au {paris(PAYWALL_PLAN_EXPERIMENT.plannedEndsAt)}, <b>arrêtée avant échéance le {paris(PAYWALL_PLAN_EXPERIMENT.endedAt)}</b>{" "}
+        par le lancement de GuestMirror 3.0. Volume faible : résultats non concluants statistiquement.{" "}
+        <b>GuestMirror 3.0</b> (product_version guestmirror_v3) : mesuré depuis le {paris(V3_LAUNCHED_AT)} (heure de Paris), jamais
+        mélangé aux périodes précédentes. Ce n&apos;est pas un test A/B : les périodes diffèrent aussi par le trafic et la saison.
+        Événements internes (?gm_internal=1) et adresses de test exclus. MRR et abonnés actifs : section Abonnés (Stripe).
       </p>
       <p className="mt-2 text-xs text-muted">
         <b>GuestMirror Pro</b> :{" "}
@@ -69,7 +90,7 @@ export function WeeklyComparisonSection({ data }: { data: WeeklyComparison }) {
         période figure dans les totaux, pas dans les taux. Renouvellements d&apos;abonnement : comptés à part.
       </p>
       <div className="admin-table-wrap mt-3">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="admin-thead">
               <th className="px-4 py-2.5 font-medium">Indicateur</th>
@@ -77,7 +98,7 @@ export function WeeklyComparisonSection({ data }: { data: WeeklyComparison }) {
                 <th key={w.key} className="px-4 py-2.5 font-medium">
                   {w.label}
                   <span className="block text-[11px] font-normal text-muted-2">
-                    {!w.started ? "pas encore démarrée" : w.hoursCovered < 168 ? `en cours : ${w.hoursCovered} h / 168 h` : "7 jours complets"}
+                    {windowStatus(w)}
                   </span>
                 </th>
               ))}

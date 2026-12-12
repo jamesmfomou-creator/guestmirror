@@ -23,7 +23,8 @@
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_CONFIGURED } from "@/lib/env";
-import { EXPERIMENT_FREEZE } from "@/lib/experimentFreeze";
+import { EXPERIMENT_FREEZE, PAYWALL_PLAN_EXPERIMENT } from "@/lib/experimentFreeze";
+import { V3_LAUNCHED_AT, isTestOrInternalEvent } from "@/lib/productVersion";
 import { isPaymentEvent, paymentEventRevenueEur } from "@/lib/admin/analytics";
 import { dedupePaymentRows, isRenewalPayment } from "@/lib/admin/paymentRows";
 
@@ -33,6 +34,7 @@ export interface WEvent {
   analysis_id: string | null;
   metadata: Record<string, unknown> | null;
   created_at: string;
+  email?: string | null;
 }
 
 export interface Ratio {
@@ -82,6 +84,13 @@ export interface WeekStats {
   paymentPerPaywallViewer: Ratio;
   /** Share of client events tagged with the window's paywall_variant (data quality). */
   variants: Record<string, number>;
+  // GuestMirror 3.0 usage (distinct visitors; 0 before its launch)
+  transformationViewers: number;
+  transformationRevealCompleters: number;
+  sideTogglers: number;
+  studioViewers: number;
+  studioSliderUsers: number;
+  contentCopiers: number;
 }
 
 const OFFERS: OfferKey[] = ["one_time", "lifetime", "conciergerie"];
@@ -101,13 +110,16 @@ const zeroOffers = (): Record<OfferKey, number> => ({ one_time: 0, lifetime: 0, 
 
 /** Pure computation on events already limited to [from, to). */
 export function computeWeek(events: WEvent[], meta: { key: string; label: string; from: string; to: string; started: boolean; now?: number }): WeekStats {
-  const rows = dedupePaymentRows(events);
+  // Commercial statistics: the owner's tests (?gm_internal=1) and test addresses are excluded (lib/productVersion.ts).
+  const rows = dedupePaymentRows(events.filter((e) => !isTestOrInternalEvent(e)));
   const by = (name: string) => rows.filter((e) => e.event_name === name);
   const visitors = (list: WEvent[]) => new Set(list.map((e) => e.anonymous_id).filter((v): v is string => Boolean(v)));
 
   const landing = visitors(by("landing_view"));
   const resultViewerRows = by("free_result_viewed");
   const resultViewers = visitors(resultViewerRows);
+  // Transformation result page (GuestMirror 3.0): it tracks its own paywall_viewed / paywall_cta_clicked (plan
+  // one_time), so the conversion rows below read both pages the same way.
   const paywall = visitors(by("paywall_viewed"));
   const ctaRows = by("paywall_cta_clicked");
   const mainCta = visitors(ctaRows.filter((e) => str(e, "plan") === "one_time"));
@@ -190,6 +202,12 @@ export function computeWeek(events: WEvent[], meta: { key: string; label: string
     paymentPerCheckout: ratio([...checkoutAnalyses].filter((a) => paidAnalyses.has(a)).length, checkoutAnalyses.size),
     paymentPerPaywallViewer: ratio(count(paywall, paid), paywall.size),
     variants,
+    transformationViewers: visitors(by("transformation_viewed")).size,
+    transformationRevealCompleters: visitors(by("transformation_reveal_completed")).size,
+    sideTogglers: visitors(by("transformation_side_toggled")).size,
+    studioViewers: visitors(by("photo_studio_viewed")).size,
+    studioSliderUsers: visitors(by("photo_studio_slider_used")).size,
+    contentCopiers: visitors(by("transformation_copy_clicked")).size,
   };
 }
 
@@ -207,22 +225,39 @@ export const WEEK_EVENTS = [
   "payment_completed",
   "subscription_started",
   "subscription_renewed",
+  // GuestMirror 3.0
+  "transformation_viewed",
+  "transformation_reveal_completed",
+  "transformation_side_toggled",
+  "photo_studio_viewed",
+  "photo_studio_slider_used",
+  "transformation_copy_clicked",
 ];
 
 const DAY = 24 * 3600 * 1000;
 
 export function weekWindows(now: number = Date.now()) {
-  const expStart = Date.parse(EXPERIMENT_FREEZE.startsAt);
-  const experimentOn = EXPERIMENT_FREEZE.active && EXPERIMENT_FREEZE.paywall === "v2_plan";
+  // The paywall plan experiment, closed at the GuestMirror 3.0 launch (before its planned 7 days).
+  const expStart = Date.parse(PAYWALL_PLAN_EXPERIMENT.startsAt);
+  const expEnd = Date.parse(PAYWALL_PLAN_EXPERIMENT.endedAt);
+  const v3Start = Date.parse(V3_LAUNCHED_AT);
   return [
     { key: "w_23_11", label: "23 → 29 nov.", from: "2026-11-22T23:00:00.000Z", to: "2026-11-29T23:00:00.000Z", started: true },
     { key: "w_30_11", label: "30 nov. → 6 déc.", from: "2026-11-29T23:00:00.000Z", to: "2026-12-06T23:00:00.000Z", started: true },
     {
       key: "experiment",
-      label: "Paywall plan (7 jours)",
+      label: "Paywall plan (arrêté le 12/12, avant échéance)",
       from: new Date(expStart).toISOString(),
-      to: new Date(expStart + 7 * DAY).toISOString(),
-      started: experimentOn && now >= expStart,
+      to: new Date(expEnd).toISOString(),
+      started: now >= expStart,
+    },
+    {
+      key: "v3",
+      label: "GuestMirror 3.0 (depuis le lancement)",
+      from: new Date(v3Start).toISOString(),
+      // Open-ended: up to now (a 30-day horizon keeps the query bounded).
+      to: new Date(v3Start + 30 * DAY).toISOString(),
+      started: now >= v3Start,
     },
   ];
 }
@@ -237,7 +272,7 @@ export interface WeeklyComparison {
 export async function getWeeklyComparison(now: number = Date.now()): Promise<WeeklyComparison> {
   const windows = weekWindows(now);
   const base = {
-    experimentOn: EXPERIMENT_FREEZE.active && EXPERIMENT_FREEZE.paywall === "v2_plan",
+    experimentOn: false,
     configId: EXPERIMENT_FREEZE.id,
   };
   if (!SUPABASE_CONFIGURED) return { configured: false, ...base, weeks: windows.map((w) => computeWeek([], { ...w, now })) };
@@ -248,7 +283,7 @@ export async function getWeeklyComparison(now: number = Date.now()): Promise<Wee
   for (let offset = 0; offset < 200_000; offset += 1000) {
     const { data, error } = await supabase
       .from("analytics_events")
-      .select("event_name, anonymous_id, analysis_id, metadata, created_at")
+      .select("event_name, anonymous_id, analysis_id, metadata, created_at, email")
       .in("event_name", WEEK_EVENTS)
       .gte("created_at", from)
       .lt("created_at", to)

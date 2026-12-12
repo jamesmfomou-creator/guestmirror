@@ -1,5 +1,6 @@
 import { captureAttribution, getAnonymousId, getFirstTouch, getLastTouch, getSessionId } from "@/lib/tracking/identity";
 import { EXPERIMENT_FREEZE } from "@/lib/experimentFreeze";
+import { PRODUCT_VERSION } from "@/lib/productVersion";
 import { getAbVariant } from "@/lib/ab";
 import { getPaywallVariant } from "@/lib/paywallExperiment";
 import { getLoaderVariant } from "@/lib/loaderExperiment";
@@ -378,6 +379,8 @@ export function track(event: AnalyticsEvent, props?: Props) {
     // GuestMirror Pro sales switch (lib/proOffer.ts): separates the B2C
     // experiment's periods before / after Pro can be bought.
     pro_sales: proSalesOpen() ? "open" : "closed",
+    // Product version (lib/productVersion.ts): GuestMirror 3.0 is measured from its launch, apart from before.
+    product_version: PRODUCT_VERSION,
   };
 
   try {

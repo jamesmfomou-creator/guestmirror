@@ -1,3 +1,5 @@
+import { V3_LAUNCHED_AT } from "@/lib/productVersion";
+
 /**
  * Fixed experiment configuration (owner's decision, week of 23-29 Nov 2026).
  *
@@ -26,21 +28,37 @@
  *     from there. Nothing switches it off automatically after 7 days.
  *     Rollback of the paywall only: `paywall: "control"` + a new `id`.
  *
+ *   guestmirror_v3_2026_12  GuestMirror 3.0 launch (lib/productVersion.ts V3_LAUNCHED_AT): the paywall plan
+ *     experiment is CLOSED (PAYWALL_PLAN_EXPERIMENT below, stopped before its planned end). B2C Airbnb results now
+ *     show the transformation page and its own paywall (components/transformation/TransformationPaywall); the
+ *     fixed values below only apply where the classic page remains (incomplete reports, Pro reports on Booking.com
+ *     or Abritel). Kept fixed so the funnel does not change under the launch.
+ *
  * Rollback: set `active: false` -- the normal random draws resume (visitors
  * keep the cookie written during the freeze until it expires; change the
  * draws' shares if that matters).
  */
+/**
+ * The paywall plan experiment (7 days at 100 % of B2C traffic, paywall "v2_plan"), CLOSED at the GuestMirror 3.0
+ * launch, before its planned end. Its events keep experiment_config = id; /admin/analytics reads it on
+ * [startsAt, endedAt) only. A sequential observation on a small sample, never presented as conclusive.
+ */
+export const PAYWALL_PLAN_EXPERIMENT = {
+  id: "paywall_plan_2026_12",
+  /** Live on guestmirror.fr on 2026-12-07 at ~16:00:15 Paris (merge 81b087d); first full minute after it. */
+  startsAt: "2026-12-07T16:01:00+01:00",
+  plannedEndsAt: "2026-12-14T16:01:00+01:00",
+  /** Closed by the GuestMirror 3.0 launch (owner's decision, 2026-12-12): = V3_LAUNCHED_AT. */
+  endedAt: V3_LAUNCHED_AT,
+  stoppedEarly: true,
+} as const;
+
 export const EXPERIMENT_FREEZE = {
   active: true,
   /** Tag added to every client analytics event while active. */
-  id: "paywall_plan_2026_12",
-  /**
-   * Start of the measured period: the paywall plan went live on guestmirror.fr
-   * on 2026-12-07 at ~16:00:15 Paris (deployment of merge 81b087d, created
-   * 15:59:48, build 25 s). First full minute after it; 7 days end on
-   * 2026-12-14 16:01 Paris. Nothing switches the experiment off then.
-   */
-  startsAt: "2026-12-07T16:01:00+01:00",
+  id: "guestmirror_v3_2026_12",
+  /** Start of the current period: the GuestMirror 3.0 launch (lib/productVersion.ts). */
+  startsAt: V3_LAUNCHED_AT,
   ab: "B",
   paywall: "v2_plan",
   loader: "immersive",

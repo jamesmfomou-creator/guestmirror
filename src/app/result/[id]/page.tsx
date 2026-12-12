@@ -184,8 +184,10 @@ export default async function ResultPage({
   // RESULT_EXPERIENCE=transformation_v1 (or a QA override on TEST). Built from
   // the stored report and photos only (no AI call); for a locked report the
   // free boundary is applied in buildTransformation. null: the classic page.
+  // Airbnb reports only (every B2C report; Pro reports on Airbnb listings): the transformation page speaks of
+  // Airbnb's limits and publication, so Booking.com / Abritel reports (Pro) keep the classic page.
   const tx =
-    resultExperience(sp.xp) === "transformation_v1" && !incomplete
+    resultExperience(sp.xp) === "transformation_v1" && !incomplete && reportPlatform(analysis.result.listing_platform).id === "airbnb"
       ? buildTransformation(analysis.result, images, {
           locked: !unlocked,
           city: analysis.city,
